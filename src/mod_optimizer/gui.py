@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import threading
 import tkinter as tk
 from datetime import datetime
@@ -10,6 +11,7 @@ from .analyzer import PAYLOAD_EXTENSIONS, FileRecord, ScanReport, analyze_direct
 from .batch import discover_mod_roots, run_batch
 from .cleanup import create_clean_copy
 from .cli import _format_size
+from .overlay_install import install_runtime_overlay
 
 
 class ModOptimizerApp:
@@ -74,6 +76,12 @@ class ModOptimizerApp:
         self.runtime_button.pack(side="left", padx=(8, 0))
         self.batch_button = ttk.Button(action_row, text="여러 모드 일괄 처리", command=self._batch_process)
         self.batch_button.pack(side="left", padx=(8, 0))
+        self.install_overlay_button = ttk.Button(
+            action_row,
+            text="런타임 변경분 안전 설치",
+            command=self._install_overlay,
+        )
+        self.install_overlay_button.pack(side="left", padx=(8, 0))
         self.batch_cancel_button = ttk.Button(
             action_row, text="배치 중지", command=self._cancel_batch, state="disabled"
         )
@@ -182,7 +190,7 @@ class ModOptimizerApp:
         cancel_event = threading.Event()
         self._batch_cancel_event = cancel_event
         self._busy = True
-        for button in (self.clean_button, self.zstd_button, self.runtime_button, self.batch_button):
+        for button in (self.clean_button, self.zstd_button, self.runtime_button, self.batch_button, self.install_overlay_button):
             button.configure(state="disabled")
         self.batch_cancel_button.configure(state="normal")
         self.status_var.set("모드 폴더 검색 및 일괄 처리 시작...")
@@ -230,7 +238,7 @@ class ModOptimizerApp:
     def _batch_finished(self, result: dict | None = None, error: Exception | None = None) -> None:
         self._busy = False
         self._batch_cancel_event = None
-        for button in (self.clean_button, self.zstd_button, self.runtime_button, self.batch_button):
+        for button in (self.clean_button, self.zstd_button, self.runtime_button, self.batch_button, self.install_overlay_button):
             button.configure(state="normal")
         self.batch_cancel_button.configure(state="disabled")
         if error is not None:
@@ -270,7 +278,8 @@ class ModOptimizerApp:
         if result.get("install_tree"):
             message += (
                 f"기존 게임 Mods에 병합할 변경분: {result['install_tree']}\n"
-                "이 폴더는 기존 Mods를 대체하지 않습니다. 안의 파일만 기존 Mods에 같은 경로로 덮어쓰세요.\n"
+                "아래의 '런타임 변경분 안전 설치' 버튼을 사용하세요. 기존 폴더를 대체하지 않고 변경 파일만 병합합니다.\n"
+                "설치 전 PNG 등 기존 참조 파일이 모두 있는지 검사하고, 없으면 아무것도 변경하지 않습니다.\n"
                 f"원본 리소스 삭제 목록(인게임 확인 후 사용): {result['remove_originals_list']}\n\n"
             )
         if result.get("preview_tree"):
@@ -280,6 +289,117 @@ class ModOptimizerApp:
             )
         message += "원본 모드 폴더는 변경하지 않았습니다."
         messagebox.showinfo("일괄 처리 결과", message)
+
+    def _install_overlay(self) -> None:
+        if self._busy:
+            return
+
+        batch_root_text = filedialog.askdirectory(
+            title="런타임 배치 결과 폴더 선택 (batch-report.json이 있는 폴더)"
+        )
+        if not batch_root_text:
+            return
+
+        batch_root = Path(batch_root_text)
+        report_path = batch_root / "batch-report.json"
+        try:
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            messagebox.showerror(
+                "배치 결과 확인",
+                f"batch-report.json을 읽지 못했습니다. 런타임 배치 결과 폴더를 선택해주세요.\n\n{exc}",
+            )
+            return
+
+        if report.get("action") != "runtime":
+            messagebox.showwarning("작업 종류", "선택한 폴더는 런타임 배치 결과가 아닙니다.")
+            return
+
+        layout_root = Path(report["layout_root"]) if report.get("layout_root") else None
+        initial_dir = layout_root if layout_root and layout_root.is_dir() else Path.home()
+        target_text = filedialog.askdirectory(
+            title=(
+                "설치 대상 상위 폴더 선택 (배치 때 선택한 폴더와 같은 모드 폴더 구조가 들어 있는 위치)"
+            ),
+            initialdir=str(initial_dir),
+        )
+        if not target_text:
+            return
+
+        successful_mods = sum(1 for item in report.get("mods", []) if item.get("status") == "success")
+        confirmed = messagebox.askyesno(
+            "런타임 변경분 안전 설치",
+            f"설치 대상:\n{target_text}\n\n"
+            f"성공한 모드: {successful_mods}개\n"
+            "• 기존 PNG, 원본 버퍼 등 INI가 참조하는 파일이 모두 있는지 먼저 검사합니다.\n"
+            "• 누락 파일이 하나라도 있으면 설치를 중단하고 아무것도 바꾸지 않습니다.\n"
+            "• 변경되는 INI와 이미 존재하는 대상 파일은 배치 결과 폴더 안에 백업합니다.\n"
+            "• 새 .zst 파일과 변경된 INI만 병합하며 Mods 폴더 전체를 교체하지 않습니다.\n"
+            "• 원본 DDS / BUF / IB / VB는 삭제하지 않습니다.\n\n"
+            "계속할까요?",
+        )
+        if not confirmed:
+            return
+
+        self._busy = True
+        for button in (
+            self.clean_button, self.zstd_button, self.runtime_button,
+            self.batch_button, self.install_overlay_button,
+        ):
+            button.configure(state="disabled")
+        self.batch_cancel_button.configure(state="disabled")
+        self.status_var.set("기존 리소스 사전 검사 및 변경분 설치 중...")
+
+        def progress(current: int, total: int, relative: str) -> None:
+            self.root.after(
+                0,
+                lambda: self.status_var.set(
+                    f"안전 설치 {current}/{total} · {relative}"
+                ),
+            )
+
+        def worker() -> None:
+            try:
+                result = install_runtime_overlay(
+                    batch_root,
+                    target_text,
+                    progress_callback=progress,
+                )
+            except Exception as exc:
+                self.root.after(0, lambda error=exc: self._overlay_install_finished(error=error))
+            else:
+                self.root.after(0, lambda data=result: self._overlay_install_finished(result=data))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _overlay_install_finished(
+        self,
+        result: dict | None = None,
+        error: Exception | None = None,
+    ) -> None:
+        self._busy = False
+        for button in (
+            self.clean_button, self.zstd_button, self.runtime_button,
+            self.batch_button, self.install_overlay_button,
+        ):
+            button.configure(state="normal")
+        if error is not None:
+            self.status_var.set("런타임 변경분 설치 중단")
+            messagebox.showerror("런타임 변경분 설치 중단", str(error))
+            return
+
+        assert result is not None
+        self.status_var.set(
+            f"런타임 변경분 설치 완료 · {result['installed_count']}개 파일 · "
+            f"기존 파일 검사 {result['required_existing_files_checked']}개"
+        )
+        messagebox.showinfo(
+            "런타임 변경분 설치 완료",
+            f"설치 파일: {result['installed_count']}개\n"
+            f"기존 참조 파일 검사: {result['required_existing_files_checked']}개\n"
+            f"백업 폴더:\n{result['backup_directory']}\n\n"
+            "게임에서 해당 모드가 정상 로드되는지 확인할 때까지 원본 DDS / BUF / IB / VB는 삭제하지 마세요.",
+        )
 
     def _choose_folder(self) -> None:
         if self._busy:
