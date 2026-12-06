@@ -7,7 +7,7 @@ from collections import defaultdict
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from .ini_parser import parse_ini_filenames
 
@@ -124,7 +124,11 @@ def read_dds_info(path: Path) -> dict[str, Any] | None:
     }
 
 
-def analyze_directory(root: Path | str, hash_duplicates: bool = True) -> ScanReport:
+def analyze_directory(
+    root: Path | str,
+    hash_duplicates: bool = True,
+    path_progress_callback: Callable[[str], None] | None = None,
+) -> ScanReport:
     root_path = Path(root).expanduser().resolve(strict=True)
     if not root_path.is_dir():
         raise NotADirectoryError(f"모드 폴더가 아닙니다: {root_path}")
@@ -138,8 +142,12 @@ def analyze_directory(root: Path | str, hash_duplicates: bool = True) -> ScanRep
                 continue
             if path.is_file():
                 paths.append(path)
+                if path_progress_callback and (len(paths) == 1 or len(paths) % 16 == 0):
+                    path_progress_callback(path.relative_to(root_path).as_posix())
         except OSError as exc:
             diagnostics.append(f"파일 확인 실패: {path}: {exc}")
+    if path_progress_callback and paths:
+        path_progress_callback(paths[-1].relative_to(root_path).as_posix())
 
     paths.sort(key=lambda item: item.relative_to(root_path).as_posix().casefold())
     ini_paths = [path for path in paths if path.suffix.casefold() == ".ini"]
