@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
@@ -13,9 +14,10 @@ class ModOptimizerApp:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
         self.root.title("3DMigoto Mod Optimizer")
-        self.root.geometry("1160x720")
+        self.root.geometry("1180x740")
         self.report: ScanReport | None = None
         self._records_by_iid: dict[str, FileRecord] = {}
+        self._busy = False
 
         self.folder_var = tk.StringVar()
         self.status_var = tk.StringVar(value="모드 폴더를 선택하고 분석을 눌러주세요.")
@@ -36,7 +38,7 @@ class ModOptimizerApp:
                 "INI 참조와 파일 용량을 분석합니다. 미참조 후보를 선택해 원본은 그대로 두고 "
                 "제외된 복사본을 만들 수 있습니다."
             ),
-            wraplength=1080,
+            wraplength=1100,
         )
         description.pack(anchor="w", pady=(4, 12))
 
@@ -46,13 +48,22 @@ class ModOptimizerApp:
         ttk.Button(path_row, text="폴더 선택", command=self._choose_folder).pack(side="left", padx=(8, 0))
         ttk.Button(path_row, text="분석", command=self._analyze).pack(side="left", padx=(8, 0))
         ttk.Button(path_row, text="JSON 저장", command=self._save_json).pack(side="left", padx=(8, 0))
+
+        action_row = ttk.Frame(outer)
+        action_row.pack(fill="x", pady=(0, 8))
         ttk.Button(
-            path_row,
+            action_row,
             text="선택한 미참조 후보 제외 복사본 만들기",
             command=self._create_clean_copy,
-        ).pack(side="left", padx=(8, 0))
+        ).pack(side="left")
+        self.xubc7_button = ttk.Button(
+            action_row,
+            text="BC7 → XUBC7 시험 변환 (미리보기)",
+            command=self._xubc7_preview,
+        )
+        self.xubc7_button.pack(side="left", padx=(8, 0))
 
-        summary = ttk.Label(outer, textvariable=self.summary_var, wraplength=1080)
+        summary = ttk.Label(outer, textvariable=self.summary_var, wraplength=1100)
         summary.pack(anchor="w", pady=(0, 8))
 
         table_frame = ttk.Frame(outer)
@@ -96,11 +107,11 @@ class ModOptimizerApp:
             outer,
             text=(
                 "주의: '참조 없음'은 런타임에서 사용되지 않는다는 보장이 아닙니다. "
-                "선택한 파일은 새 복사본에서만 제외되며 원본은 수정하지 않습니다. "
-                "복사본을 게임에서 충분히 테스트하세요."
+                "제외 기능은 새 복사본만 만들며 원본은 수정하지 않습니다. "
+                "XUBC7 KTX2는 현재 일반 3DMigoto에서 직접 사용할 수 없는 시험용 출력입니다."
             ),
             foreground="#9a5b00",
-            wraplength=1080,
+            wraplength=1100,
         )
         warning.pack(anchor="w", pady=(8, 0))
 
@@ -170,6 +181,8 @@ class ModOptimizerApp:
         self.status_var.set(note)
 
     def _create_clean_copy(self) -> None:
+        if self._busy:
+            return
         if self.report is None:
             messagebox.showinfo("분석 필요", "먼저 모드 폴더를 분석해주세요.")
             return
@@ -209,7 +222,7 @@ class ModOptimizerApp:
             "다음 파일을 제외한 새 모드 폴더를 만듭니다.\n\n"
             f"{preview}\n\n"
             f"예상 제외 크기: {_format_size(removed_bytes)}\n\n"
-            "원본 폴더는 변경하지 않습니다. 다만 정적 INI 분석만으로 런타임 미사용을 보장할 수 없습니다. "
+            "원본 폴더는 변경하지 않습니다. 정적 INI 분석은 런타임 미사용을 보장하지 않으므로 "
             "새 복사본을 게임에서 테스트해야 합니다.\n\n계속할까요?",
         )
         if not confirmed:
@@ -244,6 +257,80 @@ class ModOptimizerApp:
             f"복사본 크기: {_format_size(result.copied_bytes)}\n"
             f"제외된 크기: {_format_size(result.removed_bytes)}\n\n"
             "원본은 그대로 유지됩니다. 새 폴더를 게임에서 확인한 뒤 사용하세요.",
+        )
+
+    def _xubc7_preview(self) -> None:
+        if self._busy:
+            return
+        if self.report is None:
+            messagebox.showinfo("분석 필요", "먼저 모드 폴더를 분석해주세요.")
+            return
+
+        basisu = filedialog.askopenfilename(
+            title="Basis Universal v2.50 이상 basisu.exe 선택",
+            filetypes=[("basisu 실행 파일", "basisu.exe"), ("실행 파일", "*.exe"), ("모든 파일", "*.*")],
+        )
+        if not basisu:
+            return
+
+        parent = filedialog.askdirectory(title="XUBC7 시험 결과를 저장할 위치 선택 (원본 모드 폴더 바깥)")
+        if not parent:
+            return
+
+        source = Path(self.report.root)
+        output_base = Path(parent) / f"{source.name}_xubc7_preview"
+        output = output_base
+        suffix = 2
+        while output.exists():
+            output = Path(parent) / f"{source.name}_xubc7_preview_{suffix}"
+            suffix += 1
+
+        self._busy = True
+        self.xubc7_button.configure(state="disabled")
+        self.status_var.set("XUBC7 시험 변환 시작 중... 원본 DDS는 변경하지 않습니다.")
+
+        def report_progress(current: int, total: int, name: str) -> None:
+            self.root.after(
+                0,
+                lambda: self.status_var.set(f"XUBC7 변환 중 {current}/{total}: {name}"),
+            )
+
+        def worker() -> None:
+            try:
+                from .texture_preview import create_xubc7_preview
+                result = create_xubc7_preview(
+                    self.report,
+                    basisu,
+                    output,
+                    progress_callback=report_progress,
+                )
+            except Exception as exc:
+                self.root.after(0, lambda error=exc: self._xubc7_finished(error=error))
+            else:
+                self.root.after(0, lambda data=result: self._xubc7_finished(result=data))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _xubc7_finished(self, result: dict | None = None, error: Exception | None = None) -> None:
+        self._busy = False
+        self.xubc7_button.configure(state="normal")
+        if error is not None:
+            self.status_var.set("XUBC7 미리보기 실패")
+            messagebox.showerror("XUBC7 미리보기 실패", str(error))
+            return
+
+        assert result is not None
+        self.status_var.set(
+            f"XUBC7 미리보기 완료 · 절감 {_format_size(result['saved_bytes'])} ({result['saved_percent']}%)"
+        )
+        messagebox.showinfo(
+            "XUBC7 미리보기 생성 완료",
+            f"결과 폴더:\n{result['output_dir']}\n\n"
+            f"입력 BC7 크기: {_format_size(result['input_bytes'])}\n"
+            f"미리보기 크기: {_format_size(result['output_bytes'])}\n"
+            f"절감 크기: {_format_size(result['saved_bytes'])} ({result['saved_percent']}%)\n\n"
+            "이 결과는 압축률을 측정하는 시험용 KTX2입니다. 일반 3DMigoto는 KTX2를 직접 읽지 못하므로 "
+            "게임 모드로 설치하지 마세요. 원본 DDS는 변경되지 않았습니다.",
         )
 
     def _save_json(self) -> None:

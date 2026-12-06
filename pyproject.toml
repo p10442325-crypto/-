@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "3dmigoto-mod-optimizer"
-version = "0.2.0"
-description = "Safe analyzer and cleaned-copy tool for 3DMigoto/GIMI mod folders"
+version = "0.3.0a1"
+description = "Safe analyzer and experimental XUBC7 preview for 3DMigoto/GIMI mod folders"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }

@@ -23,17 +23,48 @@ def main() -> None:
     parser.add_argument("folder", nargs="?", type=Path, help="분석할 모드 폴더")
     parser.add_argument("--json", dest="json_path", type=Path, help="JSON 보고서 저장 경로")
     parser.add_argument("--no-hash", action="store_true", help="중복 파일 해시 검사를 건너뜀")
+    parser.add_argument(
+        "--xubc7-preview",
+        action="store_true",
+        help="BC7 DDS를 별도 폴더의 XUBC7 KTX2 미리보기로 변환 (게임 설치용 아님)",
+    )
+    parser.add_argument("--basisu", type=Path, help="Basis Universal v2.50+ 실행 파일 경로")
+    parser.add_argument("--output", type=Path, help="XUBC7 미리보기 폴더 경로")
     args = parser.parse_args()
 
     if args.folder is None:
+        if args.xubc7_preview or args.basisu or args.output:
+            parser.error("--xubc7-preview 사용 시 모드 폴더 경로도 지정해야 합니다.")
         from .gui import run_gui
         run_gui()
         return
 
+    if args.xubc7_preview and (args.basisu is None or args.output is None):
+        parser.error("--xubc7-preview에는 --basisu와 --output이 모두 필요합니다.")
+
     try:
-        report = analyze_directory(args.folder, hash_duplicates=not args.no_hash)
+        report = analyze_directory(
+            args.folder,
+            hash_duplicates=not args.no_hash and not args.xubc7_preview,
+        )
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
+        return
+
+    if args.xubc7_preview:
+        from .texture_preview import create_xubc7_preview
+        try:
+            result = create_xubc7_preview(report, args.basisu, args.output)
+        except Exception as exc:
+            parser.error(f"XUBC7 미리보기 변환 실패: {exc}")
+            return
+
+        print("XUBC7 미리보기 생성 완료 (기존 3DMigoto 설치용 파일이 아닙니다)")
+        print(f"출력 폴더: {result['output_dir']}")
+        print(f"입력 텍스처 크기: {_format_size(result['input_bytes'])}")
+        print(f"미리보기 크기: {_format_size(result['output_bytes'])}")
+        print(f"절감 크기: {_format_size(result['saved_bytes'])} ({result['saved_percent']}%)")
+        print("원본 DDS는 변경하지 않았습니다.")
         return
 
     print(f"폴더: {report.root}")

@@ -1,101 +1,98 @@
 # 3DMigoto Mod Optimizer
 
-3DMigoto / GIMI 모드 폴더를 **안전하게 분석하고, 검토한 미참조 후보를 제외한 별도 복사본을 만드는 Windows용 도구**입니다.
+3DMigoto / GIMI 모드 폴더를 **안전하게 분석하고, 테스트용으로 압축 결과를 비교하는 Windows 도구**입니다.
 
-현재 버전은 원본 모드 폴더를 수정하거나 삭제하지 않습니다.
+현재 버전은 원본 모드를 수정하지 않는 분석·미리보기 단계입니다. XUBC7 출력 KTX2는 일반 3DMigoto에서 직접 사용할 수 없으며, 게임에 설치 가능한 압축 모드를 만들려면 별도의 런타임 통합이 필요합니다.
 
-## 현재 기능 (v0.2.0)
+## 현재 기능 (v0.3.0-alpha1)
 
 - 모드 폴더 재귀 스캔
 - INI의 정적 filename 참조 분석
 - DDS / BUF / IB / VB 및 기타 확장자별 용량 집계
-- DDS 헤더에서 해상도, 밉맵 수, DXGI / FourCC 포맷 읽기
-- 동일 크기 파일의 SHA-256 완전 중복 확인
-- GUI 및 JSON 보고서 출력
-- GUI에서 사용자가 선택한 미참조 후보를 제외한 새 복사본 생성
-- 복사 전에 파일 목록·크기·INI 참조를 다시 확인해 오래된 분석 결과 거부
-- 원본 모드 폴더는 항상 보존
-
-> **중요:** "INI 참조 없음"은 "게임 실행 중 사용하지 않음"과 동일하지 않습니다. 동적 리소스, 외부 INI, 다른 모드 로더 또는 스크립트에서 참조할 수 있습니다. 프로그램은 후보를 자동 삭제하지 않으며, 사용자가 직접 선택한 경우에도 원본은 그대로 둡니다. 새 복사본을 실제 게임에서 테스트하세요.
+- DDS 헤더에서 해상도, 밉맵 수, DXGI / FourCC 포맷 확인
+- SHA-256 기반 완전 중복 파일 확인
+- GUI 및 JSON 분석 보고서
+- 사용자가 선택한 미참조 후보를 제외한 별도 복사본 생성 (원본 보존)
+- Basis Universal v2.50+를 이용한 BC7 DDS → XUBC7 KTX2 시험 변환
+- 변환 결과의 KTX2 헤더, XUBC7 DFD 모델, 해상도, 밉맵 수 검증
+- 변환 전후 텍스처 크기 비교 보고서 생성
 
 ## 설치 및 실행
 
-Python 3.10 이상이 필요합니다. Windows Python 설치에는 Tkinter가 포함된 배포판을 사용하세요.
+Python 3.10 이상이 필요합니다. GUI에는 Tkinter를 사용합니다.
 
 ~~~powershell
 py -3.11 -m pip install -e .
 py -3.11 -m mod_optimizer
 ~~~
 
-### 명령줄 / JSON 보고서
+## 기본 GUI 사용법
+
+1. **폴더 선택**으로 모드 폴더를 지정합니다.
+2. **분석**을 눌러 INI 참조와 리소스 정보를 확인합니다.
+3. "참조 없음(확인)" 후보를 선택하면 별도 복사본에서만 제외할 수 있습니다.
+4. BC7 텍스처를 실험하려면 **BC7 → XUBC7 시험 변환**을 누르고 Basis Universal v2.50+의 basisu.exe와 출력 위치를 지정합니다.
+
+모든 출력은 원본 모드 폴더 바깥의 새 폴더에 생성됩니다.
+
+## XUBC7 텍스처 시험 변환
+
+Basis Universal v2.50 이상을 별도로 준비하고 basisu.exe 경로를 지정합니다.
 
 ~~~powershell
-py -3.11 -m mod_optimizer "D:\Games\Mods\MyCharacter"
-py -3.11 -m mod_optimizer "D:\Games\Mods\MyCharacter" --json report.json
-py -3.11 -m mod_optimizer "D:\Games\Mods\MyCharacter" --json report.json --no-hash
+py -3.11 -m mod_optimizer "D:\Mods\MyMod" --xubc7-preview --basisu "C:\Tools\basisu.exe" --output "D:\Temp\MyMod_xubc7_preview"
 ~~~
 
-## GUI 사용법
+현재 변환 설정:
 
-1. **폴더 선택**을 눌러 모드 폴더를 지정합니다.
-2. **분석**을 누릅니다.
-3. 결과 목록에서 "참조 없음(확인)"으로 표시된 DDS / BUF / IB / VB 파일을 확인합니다.
-4. 제외할 후보만 Ctrl 또는 Shift로 선택합니다.
-5. **선택한 미참조 후보 제외 복사본 만들기**를 누르고 원본 폴더 바깥의 저장 위치를 선택합니다.
-6. 생성된 _cleaned 복사본을 별도의 모드로 설치해 게임에서 검증합니다.
+- 입력: BC7_UNORM / BC7_UNORM_SRGB DDS
+- 출력: 별도 폴더의 XUBC7 KTX2
+- 품질: quality 100 (XUBC7 DCT 손실 압축 비활성화)
+- BC7 인코더: bc7e_scalar 품질 레벨 4
+- 스트라이프: 1 (파일 크기 우선)
+- UNORM 텍스처는 linear, sRGB 텍스처는 기본 sRGB 경로 사용
+- 원본 DDS와 INI는 변경하지 않음
 
-복사본 생성은 기존 파일을 덮어쓰지 않습니다. 같은 이름의 결과 폴더가 이미 있으면 _2, _3 등의 새 이름을 사용합니다.
+**품질 관련 한계:** XUBC7의 quality 100은 XUBC7 내부에서 생성된 BC7 블록을 무손실로 저장한다는 뜻입니다. 기존 DDS의 BC7 블록을 그대로 보존한다는 의미는 아닙니다. DDS 입력은 픽셀로 디코딩된 뒤 새로운 BC7 블록으로 인코딩될 수 있으므로 원본과 비트 단위로 같다고 보장할 수 없습니다. 이 기능은 현재 압축률을 탐색하는 미리보기이며, 시각적 품질 검증과 런타임 통합 전에는 실제 게임 모드에 사용하지 마세요.
 
-## Windows 실행 파일 만들기
+basisu는 XUBC7 출력 KTX2를 생성하며, 현재 일반 3DMigoto는 이 KTX2를 직접 로딩하지 않습니다. 미리보기 폴더에는 모드의 INI나 원본 리소스가 포함되지 않습니다.
 
-PowerShell에서 프로젝트 폴더로 이동한 뒤 다음을 실행합니다.
+Basis Universal 공식 자료:
+- https://github.com/BinomialLLC/basis_universal
+- https://github.com/BinomialLLC/basis_universal/wiki/XUBC7-Usage-Guide
+
+## 명령줄 / JSON 보고서
+
+~~~powershell
+py -3.11 -m mod_optimizer "D:\Mods\MyMod"
+py -3.11 -m mod_optimizer "D:\Mods\MyMod" --json report.json
+py -3.11 -m mod_optimizer "D:\Mods\MyMod" --json report.json --no-hash
+~~~
+
+## 미참조 후보 복사본
+
+GUI는 모드 폴더 안의 INI에서 정적 filename 참조를 찾지 못한 DDS/BUF/IB/VB 파일을 후보로 표시합니다. 이는 런타임에서 사용되지 않는다는 보장이 아닙니다. 동적 참조, 다른 INI, 외부 스크립트 또는 다른 로더에서 접근할 수 있습니다.
+
+후보를 선택해 복사본을 만들더라도 원본을 수정하거나 삭제하지 않습니다. 분석 후 파일 목록이나 참조가 바뀌면 복사 작업을 거부합니다. 별도 복사본은 게임에서 직접 확인하세요.
+
+## Windows 실행 파일 빌드
+
+프로젝트 루트의 PowerShell에서 실행합니다.
 
 ~~~powershell
 .\scripts\build_windows.ps1
 ~~~
 
-성공하면 다음 파일이 만들어집니다.
+성공하면 dist\3DMigotoModOptimizer.exe가 생성됩니다.
 
-~~~text
-dist\3DMigotoModOptimizer.exe
-~~~
+GitHub Actions의 Windows build workflow는 테스트를 실행하고, 수동 실행 또는 v* 태그에서 실행 파일을 빌드합니다. workflow를 Actions에서 사용하려면 PR 변경사항을 기본 브랜치에 병합해야 합니다.
 
-GitHub Actions에서도 Windows 실행 파일을 빌드할 수 있습니다. 저장소의 **Actions → Windows build → Run workflow**를 사용하거나, v0.2.0 형식의 버전 태그를 푸시하면 테스트 후 실행 파일을 아티팩트로 업로드합니다. workflow가 기본 브랜치에 반영된 뒤 사용할 수 있습니다.
+## 현재 구현되지 않은 기능
 
-## 분석 상태 의미
+- 압축된 KTX2를 기존 3DMigoto에 직접 공급하는 런타임
+- BUF / IB의 Zstandard 압축 및 메모리 복원
+- INI 자동 수정 / 패키지 파일 직접 참조
+- 원본 BC7 블록을 비트 단위로 보존하는 XUBC7 변환 경로
+- 실제 게임 실행 중의 호환성 테스트
 
-- **참조됨:** 모드 폴더 안의 INI에서 정적 filename 참조를 찾았습니다.
-- **참조 없음(확인):** INI 파일이 있고, DDS/BUF/IB/VB 파일의 정적 경로 참조를 찾지 못했습니다.
-- **판정 보류:** INI가 없거나 현재 분석기가 참조를 해석하지 못했습니다.
-- **중복:** 파일 바이트가 SHA-256 기준으로 완전히 동일한 파일이 하나 이상 더 있습니다.
-
-경로 참조는 Windows 역슬래시 구분자와 대소문자 차이를 고려합니다. 모드 폴더 바깥을 가리키거나 변수로 동적으로 만들어지는 경로는 자동으로 해석하지 않습니다.
-
-## 현재 하지 않는 작업
-
-아직 다음 기능은 구현되지 않았습니다.
-
-- DDS 텍스처의 XUBC7 / KTX2 변환
-- XUBC7 압축 데이터를 3DMigoto에 직접 공급하는 런타임
-- BUF / IB 파일의 Zstandard 압축 및 런타임 복원
-- INI 자동 수정 또는 새로운 패키지 형식
-- 셰이더, 텍스처 채널 또는 해상도 변경
-
-이 기능들은 별도 개발과 실제 게임 검증이 필요합니다. 특히 압축 파일을 모드 폴더에 저장하면서 실행 시 디스크에 원본을 다시 풀지 않으려면, 사용하는 GIMI/XXMI 런타임의 리소스 로딩 경로를 확장해야 합니다.
-
-## 개발 / 테스트
-
-~~~powershell
-py -3.11 -m pip install -e .
-py -3.11 -m unittest discover -s tests -v
-~~~
-
-구현 단계와 기술 검증 항목은 [docs/ROADMAP.md](docs/ROADMAP.md)를 참고하세요.
-
-## 설계 원칙
-
-1. 원본 모드 파일은 덮어쓰거나 삭제하지 않습니다.
-2. 정적 INI 참조 분석과 실제 런타임 참조를 혼동하지 않습니다.
-3. 미참조 후보는 사용자가 확인한 경우에만 복사본에서 제외합니다.
-4. 화질 손실이 있는 변환은 기본값으로 적용하지 않습니다.
-5. 압축/복원 기능은 원본과의 검증 테스트를 통과한 뒤 추가합니다.
+개발 순서는 docs/ROADMAP.md를 참고하세요.
