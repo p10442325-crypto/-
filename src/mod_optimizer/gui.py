@@ -200,6 +200,7 @@ class ModOptimizerApp:
                     roots, output, action=action, level=19,
                     hash_duplicates=(action == "analyze"),
                     progress_callback=report_progress, cancel_event=cancel_event,
+                    source_parent=parent,
                 )
             except Exception as exc:
                 self.root.after(0, lambda error=exc: self._batch_finished(error=error))
@@ -248,7 +249,8 @@ class ModOptimizerApp:
             f"\n결과 폴더: {result['output_root']}\n"
             f"JSON 보고서: {result['json_report']}\n"
             f"CSV 보고서: {result['csv_report']}\n\n"
-            "원본 모드 폴더는 변경하지 않았습니다."
+            + (f"게임 Mods 폴더에 복사할 통합 결과: {result['install_tree']}\n\n" if result.get("install_tree") else "")
+            + "원본 모드 폴더는 변경하지 않았습니다."
         )
         messagebox.showinfo("일괄 처리 결과", message)
 
