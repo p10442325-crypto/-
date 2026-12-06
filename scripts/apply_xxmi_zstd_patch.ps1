@@ -48,7 +48,9 @@ function Write-Preserving-Newlines {
     param([string]$Path, [string]$OriginalText, [string]$UpdatedText)
     $crlf = ([char]13).ToString() + ([char]10).ToString()
     $lf = ([char]10).ToString()
-    $newline = if ($OriginalText.Contains($crlf)) { $crlf } else { $lf }
+    $crlfCount = ([regex]::Matches($OriginalText, "\r\n")).Count
+    $lfCount = ([regex]::Matches($OriginalText, "(?<!\r)\n")).Count
+    $newline = if ($crlfCount -gt $lfCount) { $crlf } else { $lf }
     [System.IO.File]::WriteAllText(
         $Path,
         $UpdatedText.Replace($lf, $newline),
@@ -73,10 +75,11 @@ if ($actualCommit -ne $ExpectedCommit) {
 $cppPath = Join-Path $RepositoryRoot "DirectX11\CommandList.cpp"
 $manifestPath = Join-Path $RepositoryRoot "vcpkg.json"
 $projectPath = Join-Path $RepositoryRoot "DirectX11\DirectX11.vcxproj"
+$restoreScriptPath = Join-Path $RepositoryRoot "tools\restore-deps.ps1"
 $helperSourcePath = Join-Path $PSScriptRoot "..\runtime\xxmi-v1.4.4\ZstdResourceLoader.h"
 $helperDestinationPath = Join-Path $RepositoryRoot "DirectX11\ZstdResourceLoader.h"
 
-foreach ($requiredPath in @($cppPath, $manifestPath, $projectPath, $helperSourcePath)) {
+foreach ($requiredPath in @($cppPath, $manifestPath, $projectPath, $restoreScriptPath, $helperSourcePath)) {
     if (!(Test-Path -LiteralPath $requiredPath -PathType Leaf)) {
         throw "Required patch file not found: $requiredPath"
     }
@@ -241,6 +244,18 @@ if ($manifest -notmatch '"zstd"\s*,?') {
     $manifest = Replace-ExactlyOnce -Text $manifest -Old $dependencyAnchor -New $dependencyReplacement -Description "vcpkg Zstandard dependency"
 }
 
+$restoreOriginal = [System.IO.File]::ReadAllText($restoreScriptPath)
+$restore = Normalize-Newlines -Text $restoreOriginal
+if ($restore -notmatch 'x64-windows-static\\lib\\zstd\.lib') {
+    $releaseLibraryAnchor = '    "x64-windows-static\lib\DirectXTex.lib",' + ([char]10).ToString() + '    "x64-windows-static\lib\minhook.x64.lib",'
+    $releaseLibraryReplacement = '    "x64-windows-static\lib\DirectXTex.lib",' + ([char]10).ToString() + '    "x64-windows-static\lib\zstd.lib",' + ([char]10).ToString() + '    "x64-windows-static\lib\minhook.x64.lib",'
+    $restore = Replace-ExactlyOnce -Text $restore -Old $releaseLibraryAnchor -New $releaseLibraryReplacement -Description "vcpkg Release zstd library check"
+
+    $debugLibraryAnchor = '    "x64-windows-static\debug\lib\DirectXTex.lib",' + ([char]10).ToString() + '    "x64-windows-static\debug\lib\minhook.x64d.lib",'
+    $debugLibraryReplacement = '    "x64-windows-static\debug\lib\DirectXTex.lib",' + ([char]10).ToString() + '    "x64-windows-static\debug\lib\zstd.lib",' + ([char]10).ToString() + '    "x64-windows-static\debug\lib\minhook.x64d.lib",'
+    $restore = Replace-ExactlyOnce -Text $restore -Old $debugLibraryAnchor -New $debugLibraryReplacement -Description "vcpkg Debug zstd library check"
+}
+
 $projectOriginal = [System.IO.File]::ReadAllText($projectPath)
 $project = Normalize-Newlines -Text $projectOriginal
 if ($project -notmatch 'zstd\.lib;') {
@@ -255,9 +270,19 @@ if ($project -notmatch 'zstd\.lib;') {
 Write-Preserving-Newlines -Path $cppPath -OriginalText $cppOriginal -UpdatedText $cpp
 Write-Preserving-Newlines -Path $manifestPath -OriginalText $manifestOriginal -UpdatedText $manifest
 Write-Preserving-Newlines -Path $projectPath -OriginalText $projectOriginal -UpdatedText $project
+Write-Preserving-Newlines -Path $restoreScriptPath -OriginalText $restoreOriginal -UpdatedText $restore
 Copy-Item -LiteralPath $helperSourcePath -Destination $helperDestinationPath -Force
 
-& git -C $RepositoryRoot diff --check
+$numstat = & git -C $RepositoryRoot diff --numstat -- "DirectX11/CommandList.cpp"
+if ($LASTEXITCODE -ne 0 -or !$numstat) {
+    throw "Could not verify the patched CommandList.cpp diff."
+}
+$counts = ($numstat -split "\s+")
+if ($counts.Count -lt 2 -or [int]$counts[0] + [int]$counts[1] -gt 500) {
+    throw "The patch changed too many CommandList.cpp lines. Check line endings and source revision."
+}
+
+& git -C $RepositoryRoot -c core.whitespace=cr-at-eol diff --check
 if ($LASTEXITCODE -ne 0) {
     throw "git diff --check found whitespace errors after patching."
 }
