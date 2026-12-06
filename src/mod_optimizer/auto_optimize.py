@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import csv
+import json
+import shutil
 from datetime import datetime
 from pathlib import Path
 from threading import Event
 from typing import Callable
 
-from .batch import discover_mod_roots, run_batch
+from .batch import CSV_FIELDS, discover_mod_roots, run_batch
 from .overlay_install import install_runtime_overlay
 
 
@@ -15,13 +18,26 @@ class AutoOptimizeError(RuntimeError):
 
 def _new_output_root(mods_root: Path) -> Path:
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    base = mods_root.parent / f"XXMI_Auto_Optimize_{stamp}"
+    base = mods_root.parent / f"XXMI_Optimized_{stamp}"
     candidate = base
     suffix = 2
     while candidate.exists():
-        candidate = mods_root.parent / f"XXMI_Auto_Optimize_{stamp}_{suffix}"
+        candidate = mods_root.parent / f"XXMI_Optimized_{stamp}_{suffix}"
         suffix += 1
     return candidate
+
+
+def _write_batch_reports(output_root: Path, batch: dict) -> None:
+    report_path = output_root / "batch-report.json"
+    report_path.write_text(
+        json.dumps(batch, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    csv_path = output_root / "batch-report.csv"
+    with csv_path.open("w", encoding="utf-8-sig", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=CSV_FIELDS, extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(batch["mods"])
 
 
 def optimize_mods_folder(
@@ -33,11 +49,12 @@ def optimize_mods_folder(
     file_progress_callback: Callable[[int, int, str, int, int, str], None] | None = None,
     cancel_event: Event | None = None,
 ) -> dict:
-    """Discover every mod under one Mods folder, build overlays, and safely install them.
+    """Build a complete, original-shaped optimized Mods copy without touching the input.
 
-    Results and backups are written beside the selected Mods folder. Installation
-    targets that same folder, so users do not need to select a second destination.
-    If any discovered mod fails or is cancelled, nothing is installed.
+    The batch first creates a temporary delta overlay. Once every discovered mod
+    has succeeded, the original Mods tree is copied byte-for-byte to output/Mods,
+    then only the overlay's changed INIs and new .zst files are applied to that
+    copy. The input Mods folder is never modified.
     """
     raw_root = Path(mods_root).expanduser()
     if raw_root.is_symlink():
@@ -49,8 +66,8 @@ def optimize_mods_folder(
     roots = discover_mod_roots(root, max_depth=max_depth)
     if not roots:
         raise AutoOptimizeError(
-            "선택한 폴더 안에서 INI가 있는 모드 폴더를 찾지 못했습니다. "
-            "게임의 Mods 폴더 자체를 선택했는지 확인해주세요."
+            "선택한 폴더 안에서 실제 모드 INI를 찾지 못했습니다. "
+            "게임의 Mods 폴더를 선택했는지, 모드가 압축 파일 안에 있지 않은지 확인해주세요."
         )
 
     output_root = _new_output_root(root)
@@ -64,11 +81,10 @@ def optimize_mods_folder(
         cancel_event=cancel_event,
         source_parent=root,
         file_progress_callback=file_progress_callback,
+        install_tree_name="Overlay",
     )
     summary = batch["summary"]
 
-    # Avoid deploying only part of a Mods tree. A single failed or cancelled
-    # mod leaves the selected Mods folder completely untouched.
     if (
         summary["mods_failed"] > 0
         or summary["mods_cancelled"] > 0
@@ -79,6 +95,7 @@ def optimize_mods_folder(
             "mods_root": str(root),
             "output_root": str(output_root),
             "batch": batch,
+            "candidate_mods": None,
             "deployment": None,
         }
 
@@ -88,23 +105,65 @@ def optimize_mods_folder(
             "mods_root": str(root),
             "output_root": str(output_root),
             "batch": batch,
+            "candidate_mods": None,
             "deployment": None,
         }
 
-    deployment = install_runtime_overlay(
-        output_root,
-        root,
-        progress_callback=(
-            (lambda current, total, relative: progress_callback(
-                current, total, relative, "installing",
-            ))
-            if progress_callback else None
-        ),
-    )
+    candidate = output_root / "Mods"
+    overlay = output_root / "Overlay"
+    try:
+        if progress_callback:
+            progress_callback(0, 1, str(root), "copying_original_tree")
+        # Keep all original folders, files, names, casing and metadata. Symlinks
+        # are copied as links rather than followed into external locations.
+        shutil.copytree(root, candidate, symlinks=True, copy_function=shutil.copy2)
+
+        if progress_callback:
+            progress_callback(0, 1, str(candidate), "applying_changes_to_copy")
+        deployment = install_runtime_overlay(
+            output_root,
+            candidate,
+            progress_callback=(
+                (lambda current, total, relative: progress_callback(
+                    current, total, relative, "updating_candidate",
+                ))
+                if progress_callback else None
+            ),
+        )
+
+        # The finished Mods folder is now a full tree, not a delta overlay.
+        # Keep the compact manifests/reports, but remove the temporary overlay.
+        shutil.rmtree(overlay, ignore_errors=False)
+        batch["install_tree"] = str(candidate)
+        for mod in batch["mods"]:
+            if mod.get("status") != "success" or not mod.get("output"):
+                continue
+            source_mod = Path(mod["source"])
+            relative = source_mod.relative_to(root)
+            mod["output"] = str(candidate.joinpath(*relative.parts))
+        _write_batch_reports(output_root, batch)
+
+        readme = (
+            "XXMI optimized Mods candidate\n\n"
+            "This is a complete copy of the selected original Mods folder.\n"
+            "The original Mods folder was not modified.\n"
+            "All original files and relative folder paths are preserved. New .zst files\n"
+            "and rewritten INI files are added only inside this copy.\n\n"
+            "Use only with the matching custom XXMI runtime that supports Zstandard.\n"
+            "Test this candidate before replacing your original Mods folder.\n"
+        )
+        (output_root / "CANDIDATE_README.txt").write_text(readme, encoding="utf-8")
+
+    except Exception:
+        shutil.rmtree(candidate, ignore_errors=True)
+        shutil.rmtree(overlay, ignore_errors=True)
+        raise
+
     return {
-        "status": "installed",
+        "status": "candidate_ready",
         "mods_root": str(root),
         "output_root": str(output_root),
+        "candidate_mods": str(candidate),
         "batch": batch,
         "deployment": deployment,
     }
