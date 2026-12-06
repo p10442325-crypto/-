@@ -101,6 +101,22 @@ def optimize_mods_folder(
     if not root.is_dir():
         raise NotADirectoryError(f"선택한 경로가 폴더가 아닙니다: {root}")
 
+    # Earlier experimental builds rewrote live INIs but intentionally kept
+    # their raw payloads. Detect that mixed state instead of treating it as
+    # a clean source and producing another confusing layer of .zst files.
+    for compressed in root.rglob("*.zst"):
+        if compressed.is_symlink() or not compressed.is_file():
+            continue
+        original = compressed.with_suffix("")
+        if original.is_file():
+            relative = compressed.relative_to(root).as_posix()
+            raise AutoOptimizeError(
+                "선택한 Mods 폴더에 원본 파일과 .zst 파일이 함께 있습니다: "
+                f"{relative}\n"
+                "이 폴더는 이전 실험 버전에서 이미 변경되었을 수 있습니다. "
+                "최적화를 반복하지 말고, 먼저 백업한 원본 Mods 폴더로 복원한 뒤 실행해주세요."
+            )
+
     roots = discover_mod_roots(root, max_depth=max_depth)
     if not roots:
         raise AutoOptimizeError(
