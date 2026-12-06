@@ -397,6 +397,10 @@ def create_runtime_candidate(
             "unreferenced_payload_files_left_raw": unreferenced_payload_count,
             "runtime_limit_fallback_files": runtime_limit_fallback_count,
             "notice_bytes": notice_bytes,
+            "payload_format_counts": {
+                extension: sum(1 for item in resource_rows if item.get("format") == extension)
+                for extension in sorted(PAYLOAD_EXTENSIONS)
+            },
             "resources": resource_rows,
             "ini_files": ini_rows,
             "warning": (
