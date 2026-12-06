@@ -98,6 +98,15 @@ py -3.11 -m mod_optimizer "D:\Mods\MyMod" --runtime-candidate --output "D:\Temp\
 
 결과 폴더에는 runtime-manifest.json과 REQUIRES_CUSTOM_XXMI_RUNTIME.txt가 생성됩니다. manifest에는 `runtime_family: XXMI`, `runtime_source_version: v1.4.4`, 그리고 의도한 대상 임포터 `GIMI / SRMI / ZZMI`가 기록됩니다. `importer_compatibility_verified`는 실제 게임 테스트를 통과한 임포터만 추가하며, 현재는 빈 목록입니다.
 
+이 후보에는 필요한 런타임의 upstream commit, 패치 버전, x64 / Release 계약도 기록됩니다. 런타임 DLL 빌드 아티팩트의 `runtime-build-manifest.json`과 대조하려면, DLL 아티팩트를 압축 해제한 뒤 다음 검사를 실행하세요.
+
+~~~powershell
+py -3.11 scripts/verify_xxmi_runtime.py "D:\Output\MyMod_runtime_candidate" "D:\Temp\XXMI-Zstandard-DLL-Release-x64"
+~~~
+
+검사는 DLL SHA-256과 upstream commit·패치 버전·아키텍처·빌드 구성이 모두 일치해야 통과합니다. 이는 파일 검증만 수행하며 DLL을 설치하거나 교체하지 않습니다.
+
+
 <badge color="warning">아직 게임에 설치하면 안 됩니다</badge>
 
 기본 XXMI / 3DMigoto DLL은 .zst 리소스를 읽지 못합니다. 이 후보 폴더는 전용 DLL 패치가 적용된 런타임에서만 사용할 수 있습니다. 아래 연동 문서의 패치를 빌드하고 게임에서 확인하기 전까지는 설치하지 마세요.

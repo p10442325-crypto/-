@@ -14,6 +14,17 @@ The patch is pinned to the XXMI-Libs-Package v1.4.4 source revision:
 
 The patch script does not push changes to the upstream project. It changes only the local checkout supplied with -XxmiPath.
 
+## Build identity and candidate compatibility check
+
+The Windows runtime workflow writes `runtime-build-manifest.json` beside the built `d3d11.dll`. It records the exact upstream repository/commit, patch identifier (`xxmi-zstd-resource-loader-v1`), Release/x64 configuration, optimizer commit, intended importer family, supported compressed suffixes, and the DLL's SHA-256. The workflow verifies the checked-out upstream commit before writing this metadata.
+
+Runtime candidate folders carry the same runtime contract in `runtime-manifest.json`. After extracting the DLL build artifact, compare it with a candidate before using that candidate:
+
+    py -3.11 scripts/verify_xxmi_runtime.py .\MyMod_runtime_candidate .\XXMI-Zstandard-DLL-Release-x64
+
+The check fails closed if the upstream commit, patch identifier, architecture, or build configuration differs, or if the DLL's SHA-256 no longer matches its build manifest. It is a read-only compatibility check: it does not install, replace, or activate the DLL and does not alter XXMI Launcher settings. Keep the official DLL backup and use an isolated test profile for any manual runtime deployment.
+
+
 ## Shared runtime scope
 
 XXMI Launcher manages GIMI, SRMI, and ZZMI as separate Model Importers. Their game-specific configuration and mod contents remain separate, while `XXMI-Libs-Package` supplies the common XXMI DLL layer. The prototype adds decompression at that shared resource-loading layer.

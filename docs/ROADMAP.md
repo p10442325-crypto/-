@@ -58,8 +58,8 @@
 - [x] Write per-mod result rows and aggregate CSV/JSON summaries (input/output bytes, savings, compressed/raw counts, diagnostics, failures); compressed package actions retain their own manifests.
 - [x] Use indexed output names, reject overlapping source roots and existing/overlapping output folders; never modify source mods.
 - [ ] Add GUI multi-select, cancellation, dry-run, and restart/resume support.
-- [ ] Embed runtime build metadata: upstream repository and exact commit, patch version, architecture/configuration, DLL SHA-256.
-- [ ] Detect runtime/candidate version mismatches before activation.
+- [x] Embed runtime build metadata: upstream repository and exact commit, patch version, architecture/configuration, optimizer commit, DLL SHA-256.
+- [x] Compare candidate/runtime manifests and DLL SHA-256; fail closed on unknown or mismatched runtime before manual activation.
 - [ ] Check upstream XXMI-Libs-Package releases/commits and notify when an update is available; do not auto-patch or replace DLLs.
 - [ ] Add reviewed rebase workflow for new upstream revisions, native decompression regression tests, and rollback/official-DLL restore with hash verification. (Issue #3)
 - [ ] Document the difference between XXMI Launcher updates and XXMI-Libs-Package runtime updates.
