@@ -4,6 +4,7 @@ import csv
 import json
 import tempfile
 import unittest
+from threading import Event
 from pathlib import Path
 
 from mod_optimizer.batch import BatchError, discover_mod_roots, run_batch
@@ -82,6 +83,21 @@ class BatchTests(unittest.TestCase):
             (nested / "nested.ini").write_text("[x]\n", encoding="utf-8")
             with self.assertRaises(BatchError):
                 run_batch([mod, nested], base / "out")
+
+
+    def test_cancel_event_stops_before_next_mod_and_still_writes_report(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            first = self._mod(base, "first")
+            second = self._mod(base, "second")
+            cancel = Event()
+            cancel.set()
+            result = run_batch([first, second], base / "cancelled", cancel_event=cancel)
+            self.assertEqual(result["summary"]["mods_succeeded"], 0)
+            self.assertEqual(result["summary"]["mods_failed"], 0)
+            self.assertEqual(result["summary"]["mods_cancelled"], 2)
+            self.assertEqual([row["status"] for row in result["mods"]], ["cancelled", "cancelled"])
+            self.assertTrue((base / "cancelled" / "batch-report.json").is_file())
 
 
 if __name__ == "__main__":

@@ -6,6 +6,7 @@ import os
 import re
 from datetime import datetime
 from pathlib import Path
+from threading import Event
 from typing import Callable, Iterable
 
 from .analyzer import ScanReport, analyze_directory
@@ -133,6 +134,7 @@ def run_batch(
     level: int = 19,
     hash_duplicates: bool = True,
     progress_callback: Callable[[int, int, str, str], None] | None = None,
+    cancel_event: Event | None = None,
 ) -> dict:
     """Process each mod independently and write aggregate JSON/CSV reports."""
     if action not in BATCH_ACTIONS:
@@ -158,7 +160,7 @@ def run_batch(
     output_root.mkdir(parents=False, exist_ok=False)
 
     totals = {
-        "mods_total": len(roots), "mods_succeeded": 0, "mods_failed": 0,
+        "mods_total": len(roots), "mods_succeeded": 0, "mods_failed": 0, "mods_cancelled": 0,
         "file_count": 0, "ini_count": 0, "original_bytes": 0,
         "output_bytes": None if action == "analyze" else 0,
         "saved_bytes": None if action == "analyze" else 0,
@@ -175,6 +177,14 @@ def run_batch(
             "diagnostics_count": 0, "diagnostics": [], "output": None, "error": None,
         }
         mods.append(row)
+        if cancel_event is not None and cancel_event.is_set():
+            row["status"] = "cancelled"
+            row["error"] = "취소 요청으로 시작하지 않음"
+            totals["mods_cancelled"] += 1
+            if progress_callback:
+                progress_callback(index, len(roots), str(source), "cancelled")
+            continue
+
         try:
             report: ScanReport = analyze_directory(
                 source, hash_duplicates=hash_duplicates if action == "analyze" else False,

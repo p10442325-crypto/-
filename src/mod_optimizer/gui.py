@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import threading
 import tkinter as tk
+from datetime import datetime
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from .analyzer import PAYLOAD_EXTENSIONS, FileRecord, ScanReport, analyze_directory
+from .batch import discover_mod_roots, run_batch
 from .cleanup import create_clean_copy
 from .cli import _format_size
 
@@ -18,6 +20,7 @@ class ModOptimizerApp:
         self.report: ScanReport | None = None
         self._records_by_iid: dict[str, FileRecord] = {}
         self._busy = False
+        self._batch_cancel_event: threading.Event | None = None
 
         self.folder_var = tk.StringVar()
         self.status_var = tk.StringVar(value="모드 폴더를 선택하고 분석을 눌러주세요.")
@@ -69,6 +72,12 @@ class ModOptimizerApp:
             command=self._runtime_candidate,
         )
         self.runtime_button.pack(side="left", padx=(8, 0))
+        self.batch_button = ttk.Button(action_row, text="여러 모드 일괄 처리", command=self._batch_process)
+        self.batch_button.pack(side="left", padx=(8, 0))
+        self.batch_cancel_button = ttk.Button(
+            action_row, text="배치 중지", command=self._cancel_batch, state="disabled"
+        )
+        self.batch_cancel_button.pack(side="left", padx=(8, 0))
 
         summary = ttk.Label(outer, textvariable=self.summary_var, wraplength=1100)
         summary.pack(anchor="w", pady=(0, 8))
@@ -120,6 +129,128 @@ class ModOptimizerApp:
             wraplength=1100,
         )
         warning.pack(anchor="w", pady=(8, 0))
+
+    def _batch_process(self) -> None:
+        if self._busy:
+            return
+
+        parent = filedialog.askdirectory(title="여러 모드가 들어 있는 상위 폴더 선택")
+        if not parent:
+            return
+        action_text = simpledialog.askstring(
+            "일괄 작업 종류",
+            "작업 입력: analyze(분석), preview(압축 미리보기), runtime(런타임 후보)",
+            initialvalue="analyze",
+            parent=self.root,
+        )
+        if action_text is None:
+            return
+        action_map = {
+            "analyze": "analyze", "preview": "preview", "runtime": "runtime",
+            "분석": "analyze", "미리보기": "preview", "런타임": "runtime",
+        }
+        action = action_map.get(action_text.strip().casefold())
+        if action is None:
+            messagebox.showwarning("작업 종류", "analyze, preview, runtime 중 하나를 입력해주세요.")
+            return
+
+        output_parent = filedialog.askdirectory(title="배치 결과를 저장할 위치 선택")
+        if not output_parent:
+            return
+        depth_text = simpledialog.askstring(
+            "검색 깊이", "상위 폴더에서 몇 단계까지 검색할까요? (1~8)",
+            initialvalue="2", parent=self.root,
+        )
+        if depth_text is None:
+            return
+        try:
+            depth = int(depth_text)
+        except ValueError:
+            messagebox.showwarning("검색 깊이", "검색 깊이는 1~8 사이의 숫자여야 합니다.")
+            return
+        if not 1 <= depth <= 8:
+            messagebox.showwarning("검색 깊이", "검색 깊이는 1~8 사이여야 합니다.")
+            return
+
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        output = Path(output_parent) / f"XXMI_Batch_{stamp}"
+        suffix = 2
+        while output.exists():
+            output = Path(output_parent) / f"XXMI_Batch_{stamp}_{suffix}"
+            suffix += 1
+
+        cancel_event = threading.Event()
+        self._batch_cancel_event = cancel_event
+        self._busy = True
+        for button in (self.clean_button, self.zstd_button, self.runtime_button, self.batch_button):
+            button.configure(state="disabled")
+        self.batch_cancel_button.configure(state="normal")
+        self.status_var.set("모드 폴더 검색 및 일괄 처리 시작...")
+
+        def report_progress(current: int, total: int, source: str, status: str) -> None:
+            self.root.after(
+                0,
+                lambda: self.status_var.set(f"배치 {current}/{total} · {status}: {source}"),
+            )
+
+        def worker() -> None:
+            try:
+                roots = discover_mod_roots(parent, max_depth=depth)
+                result = run_batch(
+                    roots, output, action=action, level=19,
+                    hash_duplicates=(action == "analyze"),
+                    progress_callback=report_progress, cancel_event=cancel_event,
+                )
+            except Exception as exc:
+                self.root.after(0, lambda error=exc: self._batch_finished(error=error))
+            else:
+                self.root.after(0, lambda data=result: self._batch_finished(result=data))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _cancel_batch(self) -> None:
+        if self._batch_cancel_event is None:
+            return
+        self._batch_cancel_event.set()
+        self.batch_cancel_button.configure(state="disabled")
+        self.status_var.set("현재 처리 중인 모드를 마친 뒤 다음 모드부터 중지합니다.")
+
+    def _batch_finished(self, result: dict | None = None, error: Exception | None = None) -> None:
+        self._busy = False
+        self._batch_cancel_event = None
+        for button in (self.clean_button, self.zstd_button, self.runtime_button, self.batch_button):
+            button.configure(state="normal")
+        self.batch_cancel_button.configure(state="disabled")
+        if error is not None:
+            self.status_var.set("일괄 처리 실패")
+            messagebox.showerror("일괄 처리 실패", str(error))
+            return
+
+        assert result is not None
+        summary = result["summary"]
+        self.status_var.set(
+            f"일괄 처리 완료 · 성공 {summary['mods_succeeded']}개 · "
+            f"실패 {summary['mods_failed']}개 · 취소 {summary['mods_cancelled']}개"
+        )
+        message = (
+            f"작업: {result['action']}\n"
+            f"성공 {summary['mods_succeeded']}개 / 실패 {summary['mods_failed']}개 / "
+            f"취소 {summary['mods_cancelled']}개\n"
+            f"파일 {summary['file_count']}개 / INI {summary['ini_count']}개\n"
+            f"원본 합계: {_format_size(summary['original_bytes'])}\n"
+        )
+        if result["action"] != "analyze":
+            message += (
+                f"출력 합계: {_format_size(summary['output_bytes'])}\n"
+                f"절감: {_format_size(summary['saved_bytes'])} ({summary['saved_percent']}%)\n"
+            )
+        message += (
+            f"\n결과 폴더: {result['output_root']}\n"
+            f"JSON 보고서: {result['json_report']}\n"
+            f"CSV 보고서: {result['csv_report']}\n\n"
+            "원본 모드 폴더는 변경하지 않았습니다."
+        )
+        messagebox.showinfo("일괄 처리 결과", message)
 
     def _choose_folder(self) -> None:
         if self._busy:

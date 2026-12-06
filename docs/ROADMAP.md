@@ -57,7 +57,8 @@
 - [x] Batch analyze, preview, and build runtime candidates; report per-mod progress and continue after individual failures.
 - [x] Write per-mod result rows and aggregate CSV/JSON summaries (input/output bytes, savings, compressed/raw counts, diagnostics, failures); compressed package actions retain their own manifests.
 - [x] Use indexed output names, reject overlapping source roots and existing/overlapping output folders; never modify source mods.
-- [ ] Add GUI multi-select, cancellation, dry-run, and restart/resume support.
+- [x] Add GUI parent-folder discovery, operation selection, per-mod progress, and between-mod cancellation.
+- [ ] Add GUI manual multi-select, dry-run, and restart/resume support.
 - [x] Embed runtime build metadata: upstream repository and exact commit, patch version, architecture/configuration, optimizer commit, DLL SHA-256.
 - [x] Compare candidate/runtime manifests and DLL SHA-256; fail closed on unknown or mismatched runtime before manual activation.
 - [x] Weekly check the upstream default-branch HEAD against the pinned commit and report drift without patching or replacing DLLs.
