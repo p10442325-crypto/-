@@ -105,9 +105,10 @@ def inspect_runtime_dll(
             raise RuntimeInspectionError(f"빌드 manifest에 접근할 수 없습니다: {exc}") from exc
         manifest = _read_json(manifest_file, "런타임 빌드 manifest")
         problems = []
-        if manifest.get("dll_filename") != dll.name:
+        manifest_dll_name = manifest.get("dll_filename")
+        if not isinstance(manifest_dll_name, str) or manifest_dll_name.casefold() != dll.name.casefold():
             problems.append(
-                f"DLL 파일명 불일치: manifest={manifest.get('dll_filename')!r}, 선택 파일={dll.name!r}"
+                f"DLL 파일명 불일치: manifest={manifest_dll_name!r}, 선택 파일={dll.name!r}"
             )
         expected_hash = manifest.get("dll_sha256")
         if not isinstance(expected_hash, str) or not SHA256_PATTERN.fullmatch(expected_hash):
