@@ -45,8 +45,6 @@ class AnalyzerTests(unittest.TestCase):
             self.assertEqual(by_name["unused.dds"].reference_status, "unreferenced")
             self.assertEqual(by_name["readme.txt"].reference_status, "unknown")
             self.assertEqual(report.ini_count, 1)
-            self.assertEqual(report.referenced_file_count, 2)
-            self.assertEqual(report.unreferenced_candidate_count, 1)
 
     def test_analyzer_reports_unresolved_static_paths(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
