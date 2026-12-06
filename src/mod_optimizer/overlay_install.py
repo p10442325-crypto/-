@@ -186,7 +186,7 @@ def install_runtime_overlay(
         except (OSError, json.JSONDecodeError) as exc:
             raise OverlayInstallError(f"매니페스트를 읽지 못했습니다: {manifest_path}: {exc}") from exc
 
-        if manifest.get("package_mode") != "delta_overlay" or not manifest.get("overlay_only"):
+        if manifest.get("package_mode") != "delta_overlay":
             raise OverlayInstallError(f"델타 오버레이가 아닌 매니페스트입니다: {manifest_path.name}")
         if not isinstance(manifest.get("required_existing_files"), list):
             raise OverlayInstallError(
