@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-from collections import defaultdict
 from dataclasses import dataclass
-from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
@@ -17,19 +15,14 @@ class FileRecord:
     extension: str
     size_bytes: int
     reference_status: str
-    referenced_by: list[str]
 
 
 @dataclass
 class ScanReport:
     root: str
-    scanned_at: str
     total_bytes: int
     file_count: int
     ini_count: int
-    referenced_file_count: int
-    unreferenced_candidate_count: int
-    extension_totals: dict[str, int]
     files: list[FileRecord]
     diagnostics: list[str]
 
@@ -39,7 +32,7 @@ def analyze_directory(
     *,
     path_progress_callback: Callable[[str], None] | None = None,
 ) -> ScanReport:
-    """Collect only the file and static INI-reference data needed by compression."""
+    """Collect file sizes and static INI references for runtime compression."""
     root_path = Path(root).expanduser().resolve(strict=True)
     if not root_path.is_dir():
         raise NotADirectoryError(f"모드 폴더가 아닙니다: {root_path}")
@@ -65,21 +58,14 @@ def analyze_directory(
         path_progress_callback(paths[-1].relative_to(root_path).as_posix())
 
     ini_paths = [path for path in paths if path.suffix.casefold() == ".ini"]
-    references: dict[str, set[str]] = defaultdict(set)
-
+    referenced_paths: set[str] = set()
     for ini_path in ini_paths:
         found, notes = parse_ini_filenames(ini_path, root_path)
-        ini_relative = ini_path.relative_to(root_path).as_posix()
-        for relative in found:
-            references[relative].add(ini_relative)
+        referenced_paths.update(found)
         diagnostics.extend(notes)
 
     records: list[FileRecord] = []
-    extension_totals: dict[str, int] = defaultdict(int)
     total_bytes = 0
-    referenced_count = 0
-    candidate_count = 0
-
     for path in paths:
         relative = path.relative_to(root_path).as_posix()
         extension = path.suffix.casefold()
@@ -90,15 +76,10 @@ def analyze_directory(
             continue
 
         total_bytes += size
-        extension_totals[extension or "[확장자 없음]"] += size
-        referenced_by = sorted(references.get(relative, set()))
-
-        if referenced_by:
+        if relative in referenced_paths:
             status = "referenced"
-            referenced_count += 1
         elif ini_paths and extension in PAYLOAD_EXTENSIONS:
             status = "unreferenced"
-            candidate_count += 1
         else:
             status = "unknown"
 
@@ -108,19 +89,14 @@ def analyze_directory(
                 extension=extension,
                 size_bytes=size,
                 reference_status=status,
-                referenced_by=referenced_by,
             )
         )
 
     return ScanReport(
         root=str(root_path),
-        scanned_at=datetime.now().astimezone().isoformat(timespec="seconds"),
         total_bytes=total_bytes,
         file_count=len(records),
         ini_count=len(ini_paths),
-        referenced_file_count=referenced_count,
-        unreferenced_candidate_count=candidate_count,
-        extension_totals=dict(sorted(extension_totals.items())),
         files=records,
         diagnostics=diagnostics,
     )
