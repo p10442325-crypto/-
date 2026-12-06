@@ -197,13 +197,13 @@ def run_batch(
 
             report = analyze_directory(
                 source,
-                hash_duplicates=False,
+                
                 path_progress_callback=(
                     (lambda relative: file_progress_callback(
                         index, len(roots), str(source), 0, 0, f"스캔: {relative}",
                     ))
                     if file_progress_callback else None
-                ),
+                )
             )
             row.update({
                 "file_count": report.file_count,
@@ -225,7 +225,7 @@ def run_batch(
                 output_mod,
                 level=level,
                 progress_callback=report_file_progress,
-                overlay_only=True,
+                overlay_only=True
             )
 
             manifest = result["manifest"]
@@ -234,7 +234,7 @@ def run_batch(
             manifest_path = manifest_dir / f"{_safe_output_name(source, index)}.runtime-manifest.json"
             manifest_path.write_text(
                 json.dumps(manifest, ensure_ascii=False, indent=2),
-                encoding="utf-8",
+                encoding="utf-8"
             )
 
             relative_prefix = PurePosixPath(*relative_mod.parts)
