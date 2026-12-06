@@ -36,7 +36,7 @@ class AutoOptimizeTests(unittest.TestCase):
             self.assertEqual((textures / "Face.png").read_bytes(), b"png-support-file")
 
             output_root = Path(result["output_root"])
-            self.assertEqual(output_root.parent, mods.parent)
+            self.assertEqual(output_root.parent.resolve(), mods.parent.resolve())
             self.assertNotEqual(output_root.parent, mods)
             deployment = result["deployment"]
             self.assertEqual(deployment["installed_count"], 2)
