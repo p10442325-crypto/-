@@ -61,6 +61,9 @@ def main() -> None:
                 progress_callback=lambda current, total, source, status: print(
                     f"[{current}/{total}] {status}: {source}"
                 ),
+                file_progress_callback=lambda mod_index, mod_total, source, current_file, total_files, relative: print(
+                    f"  [모드 {mod_index}/{mod_total} · 파일 {current_file}/{total_files}] {relative}"
+                ),
             )
         except Exception as exc:
             parser.error(f"배치 처리 시작 실패: {exc}")
@@ -71,13 +74,23 @@ def main() -> None:
         print(f"파일 합계: {summary['file_count']}개 / INI {summary['ini_count']}개")
         print(f"원본 합계: {_format_size(summary['original_bytes'])}")
         if args.batch_action != "analyze":
-            print(f"출력 합계: {_format_size(summary['output_bytes'])}")
-            print(f"절감 합계: {_format_size(summary['saved_bytes'])} ({summary['saved_percent']}%)")
+            print(f"변경 파일 출력 크기: {_format_size(summary['output_bytes'])}")
+            if args.batch_action == "runtime":
+                print(
+                    f"원본 리소스 교체 시 예상 절감: {_format_size(summary['saved_bytes'])} "
+                    f"({summary['saved_percent']}%)"
+                )
+                print(f"변경 파일: {summary['changed_files']}개")
+            else:
+                print(f"미리보기 절감: {_format_size(summary['saved_bytes'])} ({summary['saved_percent']}%)")
             print(f"압축: {summary['compressed_files']}개 / 원본 유지: {summary['raw_fallback_files']}개")
         print(f"JSON 보고서: {result['json_report']}")
         print(f"CSV 보고서: {result['csv_report']}")
         if result.get("install_tree"):
-            print(f"통합 설치용 폴더(게임 Mods 폴더에 복사): {result['install_tree']}")
+            print(f"기존 게임 Mods에 병합할 변경 파일(폴더 대체 금지): {result['install_tree']}")
+            print(f"원본 리소스 삭제 목록(인게임 확인 후 사용): {result['remove_originals_list']}")
+        if result.get("preview_tree"):
+            print(f"비설치용 압축 미리보기(게임에 복사 금지): {result['preview_tree']}")
         if summary["mods_failed"]:
             for row in result["mods"]:
                 if row["status"] == "failed":
