@@ -410,6 +410,15 @@ def create_runtime_candidate(
             notice_path.write_text(notice, encoding="utf-8")
             notice_bytes = notice_path.stat().st_size
 
+        # Keep a preflight inventory of every INI-referenced file that is not
+        # supplied by this overlay. This includes PNGs, raw fallback buffers,
+        # and any other support assets that must remain in the installed mod.
+        required_existing_files = sorted(
+            path
+            for path, record in current_records.items()
+            if record.reference_status == "referenced" and path not in compressed_relative_paths
+        )
+
         manifest = {
             "schema_version": 1,
             "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
@@ -434,6 +443,7 @@ def create_runtime_candidate(
             "runtime_source_commit": "78849a075731366c6e302353adff16bfcf23cf74",
             "runtime_max_resource_bytes": MAX_RUNTIME_RESOURCE_BYTES,
             "source": str(source),
+            "required_existing_files": required_existing_files if overlay_only else [],
             "original_bytes": total_original_bytes,
             "payload_input_bytes": payload_input_bytes,
             "payload_stored_bytes": payload_stored_bytes,
