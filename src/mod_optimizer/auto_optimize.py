@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import csv
 import json
 import shutil
 from datetime import datetime
@@ -8,7 +7,7 @@ from pathlib import Path
 from threading import Event
 from typing import Callable
 
-from .batch import CSV_FIELDS, discover_mod_roots, run_batch
+from .batch import discover_mod_roots, run_batch
 from .overlay_install import install_runtime_overlay
 
 
@@ -64,18 +63,12 @@ def _verify_full_copy(source: Path, candidate: Path) -> None:
         )
 
 
-def _write_batch_reports(output_root: Path, batch: dict) -> None:
+def _write_batch_report(output_root: Path, batch: dict) -> None:
     output_root.mkdir(parents=True, exist_ok=True)
-    report_path = output_root / "batch-report.json"
-    report_path.write_text(
+    (output_root / "batch-report.json").write_text(
         json.dumps(batch, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
-    csv_path = output_root / "batch-report.csv"
-    with csv_path.open("w", encoding="utf-8-sig", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=CSV_FIELDS, extrasaction="ignore")
-        writer.writeheader()
-        writer.writerows(batch["mods"])
 
 
 def optimize_mods_folder(
@@ -149,7 +142,7 @@ def optimize_mods_folder(
         batch["install_tree"] = None
         for mod in batch["mods"]:
             mod["output"] = None
-        _write_batch_reports(output_root, batch)
+        _write_batch_report(output_root, batch)
         return {
             "status": "incomplete",
             "mods_root": str(root),
