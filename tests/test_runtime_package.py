@@ -89,6 +89,83 @@ class RuntimePackageTests(unittest.TestCase):
             self.assertEqual(manifest["static_ini_referenced_payload_saved_bytes"], len(diffuse) + len(mesh) - stored_referenced)
             self.assertEqual(result["static_ini_referenced_payload_saved_percent"], manifest["static_ini_referenced_payload_saved_percent"])
 
+    def test_overlay_contains_only_changed_ini_and_all_supported_payload_formats(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            source = base / "source_mod"
+            textures = source / "Textures"
+            buffers = source / "Model" / "Buffers"
+            textures.mkdir(parents=True)
+            buffers.mkdir(parents=True)
+
+            payloads = {
+                "Textures/Albedo.DDS": b"dds-pattern-0123456789" * 12000,
+                "Model/Buffers/Weights.BUF": b"buf-pattern-0123456789" * 12000,
+                "Model/Buffers/Indices.IB": b"ib-pattern-0123456789" * 12000,
+                "Model/Buffers/Vertices.VB": b"vb-pattern-0123456789" * 12000,
+            }
+            for relative, data in payloads.items():
+                target = source / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+
+            ini_bytes = (
+                "[Texture]\nfilename = Textures\\Albedo.DDS\n"
+                "[Weights]\nfilename = Model\\Buffers\\Weights.BUF\n"
+                "[Indices]\nfilename = Model\\Buffers\\Indices.IB\n"
+                "[Vertices]\nfilename = Model\\Buffers\\Vertices.VB\n"
+            ).encode("utf-8")
+            (source / "mod.ini").write_bytes(ini_bytes)
+            (source / "notes.txt").write_text("leave this alone", encoding="utf-8")
+            (source / "Unused.dds").write_bytes(b"unused-payload" * 1000)
+
+            report = analyze_directory(source, hash_duplicates=False)
+            output = base / "overlay"
+            result = create_runtime_candidate(report, output, level=5, overlay_only=True)
+
+            expected_overlay_files = {
+                "mod.ini",
+                "Textures/Albedo.DDS.zst",
+                "Model/Buffers/Weights.BUF.zst",
+                "Model/Buffers/Indices.IB.zst",
+                "Model/Buffers/Vertices.VB.zst",
+            }
+            actual_overlay_files = {
+                item.relative_to(output).as_posix()
+                for item in output.rglob("*") if item.is_file()
+            }
+            self.assertEqual(actual_overlay_files, expected_overlay_files)
+            self.assertFalse((output / "notes.txt").exists())
+            self.assertFalse((output / "Unused.dds").exists())
+            self.assertFalse((output / "runtime-manifest.json").exists())
+            self.assertFalse((output / "REQUIRES_CUSTOM_XXMI_RUNTIME.txt").exists())
+
+            rewritten = (output / "mod.ini").read_text(encoding="utf-8")
+            self.assertIn("Textures\\\\Albedo.DDS.zst", rewritten)
+            self.assertIn("Model\\\\Buffers\\\\Weights.BUF.zst", rewritten)
+            self.assertIn("Model\\\\Buffers\\\\Indices.IB.zst", rewritten)
+            self.assertIn("Model\\\\Buffers\\\\Vertices.VB.zst", rewritten)
+
+            for relative, original in payloads.items():
+                compressed = output / f"{relative}.zst"
+                self.assertEqual(zstandard.ZstdDecompressor().decompress(compressed.read_bytes()), original)
+                self.assertEqual((source / relative).read_bytes(), original)
+
+            manifest = result["manifest"]
+            self.assertTrue(manifest["overlay_only"])
+            self.assertEqual(manifest["package_mode"], "delta_overlay")
+            self.assertEqual(set(manifest["source_files_to_remove"]), set(payloads))
+            self.assertEqual(
+                {row["format"] for row in manifest["resources"]},
+                {".dds", ".buf", ".ib", ".vb"},
+            )
+            self.assertEqual((source / "mod.ini").read_bytes(), ini_bytes)
+            self.assertTrue((source / "notes.txt").is_file())
+            self.assertTrue((source / "Unused.dds").is_file())
+            self.assertEqual(result["output_bytes"], sum(
+                (output / relative).stat().st_size for relative in expected_overlay_files
+            ))
+
     def test_keeps_assets_above_runtime_restore_limit_raw(self):
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp)
