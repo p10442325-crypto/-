@@ -41,7 +41,7 @@
 - [x] Reject malformed, unknown-size, multi-frame, trailing-data and over-512-MiB inputs.
 - [x] Keep decompression in the existing one-time resource creation path, not per draw call.
 - [x] Add an exact-source patch script and a Windows Release x64 build workflow.
-- [ ] Verify the patched DLL build in GitHub Actions.
+- [x] Verify the patched DLL build in GitHub Actions (Windows Release x64 compile and DLL artifact upload succeeded).
 - [ ] Test .buf.zst, .ib.zst, .vb.zst and BC7 DDS in an isolated game installation.
 - [ ] Compare screenshots, resource descriptors, loading time and memory use.
 
