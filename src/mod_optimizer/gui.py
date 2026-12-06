@@ -328,21 +328,24 @@ class ModOptimizerApp:
 
         assert result is not None
         self.status_var.set(
-            f"Zstandard 미리보기 완료 · 절감 {_format_size(result['saved_bytes'])} "
+            f"Zstandard 미리보기 완료 · 전체 폴더 절감 {_format_size(result['saved_bytes'])} "
             f"({result['saved_percent']}%)"
         )
         messagebox.showinfo(
             "Zstandard 미리보기 생성 완료",
             f"결과 폴더:\n{result['output']}\n\n"
-            f"원본 크기: {_format_size(result['original_bytes'])}\n"
-            f"미리보기 폴더 크기: {_format_size(result['output_bytes'])}\n"
-            f"전체 미리보기 절감: {_format_size(result['saved_bytes'])} ({result['saved_percent']}%)\n\n"
+            f"원본 폴더 크기: {_format_size(result['original_bytes'])}\n"
+            f"미리보기 출력 폴더 크기: {_format_size(result['output_bytes'])}\n"
+            f"전체 폴더 절감(미참조 리소스도 압축 시도): "
+            f"{_format_size(result['saved_bytes'])} ({result['saved_percent']}%)\n\n"
             f"압축한 리소스: {result['compressed_asset_files']}개 · 원본 유지: {result['raw_asset_files']}개\n"
-            f"런타임 후보와 같은 기준(정적 INI 참조 파일) 절감: "
+            f"정적 INI 참조 리소스만 비교한 절감률(런타임 후보와 직접 비교): "
             f"{_format_size(result['static_ini_referenced_asset_saved_bytes'])} "
             f"({result['static_ini_referenced_asset_saved_percent']}%)\n\n"
-            "전체 미리보기는 미참조 리소스까지 압축하므로 런타임 후보와 절감률이 다를 수 있습니다. "
-            "같은 기준으로 비교하려면 위의 정적 INI 참조 파일 절감률을 사용하세요.\n\n"
+            "미리보기는 INI 미참조 DDS / BUF / IB / VB도 압축을 시도합니다. "
+            "반면 런타임 후보는 미참조 리소스를 안전을 위해 원본으로 유지합니다. "
+            "따라서 두 결과의 '전체 폴더 절감률'은 달라도 정상이며, "
+            "정적 INI 참조 리소스 절감률을 서로 비교해야 합니다.\n\n"
             "모든 압축 파일은 SHA-256 복원 검증을 통과했습니다. "
             "이 미리보기는 게임에 바로 넣을 수 없으며, 원본 모드는 변경하지 않았습니다.",
         )
@@ -420,22 +423,27 @@ class ModOptimizerApp:
 
         assert result is not None
         self.status_var.set(
-            f"런타임 후보 생성 완료 · 절감 {_format_size(result['saved_bytes'])} "
+            f"런타임 후보 생성 완료 · 전체 폴더 절감 {_format_size(result['saved_bytes'])} "
             f"({result['saved_percent']}%)"
         )
         messagebox.showinfo(
             "커스텀 런타임 후보 생성 완료",
             f"결과 폴더:\n{result['output']}\n\n"
-            f"원본 크기: {_format_size(result['original_bytes'])}\n"
-            f"후보 폴더 크기: {_format_size(result['output_bytes'])}\n"
-            f"절감 크기: {_format_size(result['saved_bytes'])} ({result['saved_percent']}%)\n\n"
+            f"원본 폴더 크기: {_format_size(result['original_bytes'])}\n"
+            f"런타임 후보 출력 폴더 크기: {_format_size(result['output_bytes'])}\n"
+            f"전체 폴더 절감(미참조 리소스는 원본 유지): "
+            f"{_format_size(result['saved_bytes'])} ({result['saved_percent']}%)\n\n"
             f"압축 파일: {result['compressed_files']}개\n"
             f"원본 유지: {result['raw_fallback_files'] + result['unreferenced_payload_files_left_raw'] + result['runtime_limit_fallback_files']}개\n"
             f"런타임 512 MiB 한도 초과로 원본 유지: {result['runtime_limit_fallback_files']}개\n"
-            f"INI 정적 참조 리소스 절감률: {_format_size(result['static_ini_referenced_payload_saved_bytes'])} "
+            f"정적 INI 참조 리소스 절감률(미리보기와 직접 비교): "
+            f"{_format_size(result['static_ini_referenced_payload_saved_bytes'])} "
             f"({result['static_ini_referenced_payload_saved_percent']}%)\n\n"
-            "INI는 압축에 성공한 파일만 .zst 경로로 바뀌었습니다. "
-            "원본 모드는 그대로 유지됩니다.\n\n"
+            "런타임 후보는 INI에서 정적으로 참조된 리소스만 압축하며, 미참조 DDS / BUF / IB / VB는 "
+            "안전상 원본 그대로 복사합니다. 따라서 미참조 파일까지 압축하는 미리보기보다 "
+            "전체 폴더 절감률이 낮게 나오는 것이 정상입니다. 두 기능의 압축 성능 비교에는 "
+            "위의 '정적 INI 참조 리소스 절감률'을 사용하세요.\n\n"
+            "INI는 압축에 성공한 파일만 .zst 경로로 바뀌었습니다. 원본 모드는 그대로 유지됩니다.\n\n"
             "XXMI 공통 런타임 후보입니다. GIMI/SRMI/ZZMI에서의 실제 로딩 호환성은 각 임포터별 확인이 필요합니다.",
         )
 
