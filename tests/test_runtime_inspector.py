@@ -54,6 +54,20 @@ class RuntimeInspectorTests(unittest.TestCase):
                 inspect_runtime_dll(dll, manifest_path=manifest, save_baseline_path=baseline)
             self.assertFalse(baseline.exists())
 
+    def test_manifest_filename_match_is_case_insensitive(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            dll = make_pe_dll(root / "D3D11.DLL")
+            manifest = root / "runtime-build-manifest.json"
+            manifest.write_text(
+                json.dumps({
+                    "dll_filename": "d3d11.dll",
+                    "dll_sha256": hashlib.sha256(dll.read_bytes()).hexdigest(),
+                }),
+                encoding="utf-8",
+            )
+            self.assertTrue(inspect_runtime_dll(dll, manifest_path=manifest)["manifest_check"]["matched"])
+
     def test_manifest_match_is_reported(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
