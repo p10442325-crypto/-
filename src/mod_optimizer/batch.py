@@ -170,7 +170,7 @@ def run_batch(
                 relative = source.relative_to(layout_root)
             except ValueError as exc:
                 raise BatchError(f"모드 폴더가 원본 구조 기준 폴더 바깥에 있습니다: {source}") from exc
-            if not relative.parts or any(part in {".", ".."} for part in relative.parts):
+            if any(part in {".", ".."} for part in relative.parts):
                 raise BatchError(f"안전하지 않은 모드 상대 경로입니다: {source}")
 
     output_root.parent.mkdir(parents=True, exist_ok=True)
@@ -191,6 +191,8 @@ def run_batch(
     def mod_output_path(source: Path, index: int) -> Path:
         if layout_root is not None:
             relative = source.relative_to(layout_root)
+            if not relative.parts:
+                relative = Path(source.name or f"mod-{index}")
             return install_tree / relative
         return install_tree / _safe_output_name(source, index)
 
