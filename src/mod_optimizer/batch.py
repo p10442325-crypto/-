@@ -197,13 +197,12 @@ def run_batch(
 
             report = analyze_directory(
                 source,
-                
                 path_progress_callback=(
                     (lambda relative: file_progress_callback(
                         index, len(roots), str(source), 0, 0, f"스캔: {relative}",
                     ))
                     if file_progress_callback else None
-                )
+                ),
             )
             row.update({
                 "file_count": report.file_count,
