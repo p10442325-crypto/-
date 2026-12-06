@@ -106,6 +106,9 @@ def create_zstd_preview(
     original_bytes = sum(record.size_bytes for record in current.files)
     asset_input_bytes = 0
     asset_stored_bytes = 0
+    referenced_asset_input_bytes = 0
+    referenced_asset_stored_bytes = 0
+    referenced_asset_compressed_files = 0
     metadata_bytes = 0
     compressed_files = 0
     copied_raw_files = 0
@@ -129,6 +132,9 @@ def create_zstd_preview(
 
             if record.extension in PAYLOAD_EXTENSIONS:
                 asset_input_bytes += record.size_bytes
+                is_static_ini_referenced = record.reference_status == "referenced"
+                if is_static_ini_referenced:
+                    referenced_asset_input_bytes += record.size_bytes
                 compressed_relative = PurePosixPath("assets") / PurePosixPath(record.path + ".zst")
                 compressed_path = stage.joinpath(*compressed_relative.parts)
                 compressed_path.parent.mkdir(parents=True, exist_ok=True)
@@ -179,6 +185,10 @@ def create_zstd_preview(
                     copied_raw_files += 1
 
                 asset_stored_bytes += stored_size
+                if is_static_ini_referenced:
+                    referenced_asset_stored_bytes += stored_size
+                    if storage_codec == "zstd":
+                        referenced_asset_compressed_files += 1
                 asset_rows.append(
                     {
                         "source_path": relative.as_posix(),
@@ -235,6 +245,14 @@ def create_zstd_preview(
             "original_bytes": original_bytes,
             "asset_input_bytes": asset_input_bytes,
             "asset_stored_bytes": asset_stored_bytes,
+            "static_ini_referenced_asset_input_bytes": referenced_asset_input_bytes,
+            "static_ini_referenced_asset_stored_bytes": referenced_asset_stored_bytes,
+            "static_ini_referenced_asset_saved_bytes": referenced_asset_input_bytes - referenced_asset_stored_bytes,
+            "static_ini_referenced_asset_saved_percent": (
+                round(((referenced_asset_input_bytes - referenced_asset_stored_bytes) / referenced_asset_input_bytes) * 100, 2)
+                if referenced_asset_input_bytes else 0.0
+            ),
+            "static_ini_referenced_asset_compressed_files": referenced_asset_compressed_files,
             "metadata_bytes": metadata_bytes,
             "preview_readme_bytes": readme_path.stat().st_size,
             "data_output_bytes_excluding_manifest": data_output_bytes,
