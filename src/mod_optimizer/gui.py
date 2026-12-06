@@ -13,7 +13,7 @@ from .cli import _format_size
 class ModOptimizerApp:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
-        self.root.title("3DMigoto Mod Optimizer")
+        self.root.title("XXMI Mod Optimizer · GIMI / SRMI / ZZMI")
         self.root.geometry("1180x740")
         self.report: ScanReport | None = None
         self._records_by_iid: dict[str, FileRecord] = {}
@@ -29,14 +29,14 @@ class ModOptimizerApp:
         outer = ttk.Frame(self.root, padding=12)
         outer.pack(fill="both", expand=True)
 
-        title = ttk.Label(outer, text="3DMigoto Mod Optimizer", font=("Segoe UI", 16, "bold"))
+        title = ttk.Label(outer, text="XXMI Mod Optimizer · GIMI / SRMI / ZZMI", font=("Segoe UI", 16, "bold"))
         title.pack(anchor="w")
 
         description = ttk.Label(
             outer,
             text=(
-                "INI 참조와 파일 용량을 분석하고, 원본은 그대로 둔 채 무손실 압축 결과와 "
-                "커스텀 XXMI 런타임용 후보 폴더를 별도로 만들 수 있습니다."
+                "GIMI / SRMI / ZZMI 모드를 공통 XXMI 런타임 기준으로 분석합니다. 원본은 그대로 두고 "
+                "무손실 압축 미리보기와 XXMI용 후보 폴더를 별도로 만듭니다."
             ),
             wraplength=1100,
         )
@@ -340,9 +340,17 @@ class ModOptimizerApp:
             f"미리보기 폴더 크기: {_format_size(result['output_bytes'])}\n"
             f"절감 크기: {_format_size(result['saved_bytes'])} ({result['saved_percent']}%)\n\n"
             f"압축한 리소스: {result['compressed_asset_files']}개\n"
-            f"원본 그대로 보관한 리소스: {result['raw_asset_files']}개\n\n"
+            f"원본 그대로 보관한 리소스: {result['raw_asset_files']}개\n"
+            f"XXMI 후보와 비교 가능한 참조 리소스 절감: {_format_size(result['static_ini_referenced_asset_saved_bytes'])} "
+            f"({result['static_ini_referenced_asset_saved_percent']}%)\n\n"
             "압축 파일은 전부 SHA-256으로 원본과 동일하게 복원되는지 확인했습니다. "
-            "다만 이 패키지는 일반 3DMigoto에서 바로 사용할 수 없으며, 원본 모드는 변경하지 않았습니다.",
+            "XXMI 런타임 후보와 비교 가능한 INI 정적 참조 리소스 절감률: "
+            f"{_format_size(result['static_ini_referenced_asset_saved_bytes'])} "
+            f"({result['static_ini_referenced_asset_saved_percent']}%)\n\n"
+            "위 수치는 INI에서 정적으로 참조된 DDS/BUF/IB/VB만 비교한 값입니다. "
+            "전체 미리보기 절감률은 미참조 후보까지 압축하므로 런타임 후보와 다를 수 있습니다.\n\n"
+            "압축 파일은 전부 SHA-256으로 원본과 동일하게 복원되는지 확인했습니다. "
+            "이 미리보기는 게임에 바로 넣을 수 없으며, 원본 모드는 변경하지 않았습니다.",
         )
 
     def _runtime_candidate(self) -> None:
@@ -428,10 +436,12 @@ class ModOptimizerApp:
             f"후보 폴더 크기: {_format_size(result['output_bytes'])}\n"
             f"절감 크기: {_format_size(result['saved_bytes'])} ({result['saved_percent']}%)\n\n"
             f"압축 파일: {result['compressed_files']}개\n"
-            f"원본 유지: {result['raw_fallback_files'] + result['unreferenced_payload_files_left_raw']}개\n\n"
+            f"원본 유지: {result['raw_fallback_files'] + result['unreferenced_payload_files_left_raw']}개\n"
+            f"INI 정적 참조 리소스 절감률: {_format_size(result['static_ini_referenced_payload_saved_bytes'])} "
+            f"({result['static_ini_referenced_payload_saved_percent']}%)\n\n"
             "INI는 압축에 성공한 파일만 .zst 경로로 바뀌었습니다. "
             "원본 모드는 그대로 유지됩니다.\n\n"
-            "중요: 전용 XXMI/3DMigoto DLL 패치가 준비되기 전까지 이 폴더는 게임에서 작동하지 않습니다.",
+            "XXMI 공통 런타임 후보입니다. GIMI/SRMI/ZZMI에서의 실제 로딩 호환성은 각 임포터별 확인이 필요합니다.",
         )
 
     def _save_json(self) -> None:
