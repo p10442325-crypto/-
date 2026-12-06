@@ -79,7 +79,14 @@ def create_zstd_preview(
     if not original_records:
         raise ZstdPreviewError("분석 결과에 파일이 없습니다.")
 
-    current = analyze_directory(source, hash_duplicates=False)
+    current = analyze_directory(
+        source,
+        hash_duplicates=False,
+        path_progress_callback=(
+            (lambda relative: progress_callback(0, len(report.files), f"원본 재검사: {relative}"))
+            if progress_callback else None
+        ),
+    )
     current_records = {record.path: record for record in current.files}
     if set(current_records) != set(original_records):
         raise ZstdPreviewError("분석 후 모드 파일 목록이 바뀌었습니다. 다시 분석해주세요.")
