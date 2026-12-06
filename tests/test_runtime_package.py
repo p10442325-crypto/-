@@ -121,7 +121,11 @@ class RuntimePackageTests(unittest.TestCase):
 
             report = analyze_directory(source, hash_duplicates=False)
             output = base / "overlay"
-            result = create_runtime_candidate(report, output, level=5, overlay_only=True)
+            progress_updates = []
+            result = create_runtime_candidate(
+                report, output, level=5, overlay_only=True,
+                progress_callback=lambda current, total, relative: progress_updates.append((current, total, relative)),
+            )
 
             expected_overlay_files = {
                 "mod.ini",
@@ -159,6 +163,12 @@ class RuntimePackageTests(unittest.TestCase):
                 {row["format"] for row in manifest["resources"]},
                 {".dds", ".buf", ".ib", ".vb"},
             )
+            self.assertEqual(
+                manifest["payload_format_counts"],
+                {".buf": 1, ".dds": 1, ".ib": 1, ".vb": 1},
+            )
+            self.assertTrue(progress_updates)
+            self.assertEqual(progress_updates[-1][0], progress_updates[-1][1])
             self.assertEqual((source / "mod.ini").read_bytes(), ini_bytes)
             self.assertTrue((source / "notes.txt").is_file())
             self.assertTrue((source / "Unused.dds").is_file())
