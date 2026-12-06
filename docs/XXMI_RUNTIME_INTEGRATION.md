@@ -18,6 +18,8 @@ The patch script does not push changes to the upstream project. It changes only 
 
 XXMI Launcher manages GIMI, SRMI, and ZZMI as separate Model Importers. Their game-specific configuration and mod contents remain separate, while `XXMI-Libs-Package` supplies the common XXMI DLL layer. The prototype adds decompression at that shared resource-loading layer.
 
+The current XXMI Launcher source declares `XXMI` as a package dependency for GIMI, SRMI, and ZZMI importer packages. See the [GIMI package](https://github.com/SpectrumQT/XXMI-Launcher/blob/main/src/xxmi_launcher/core/packages/model_importers/gimi_package.py), [SRMI package](https://github.com/SpectrumQT/XXMI-Launcher/blob/main/src/xxmi_launcher/core/packages/model_importers/srmi_package.py), [ZZMI package](https://github.com/SpectrumQT/XXMI-Launcher/blob/main/src/xxmi_launcher/core/packages/model_importers/zzmi_package.py), and the shared [XXMI Migoto package manager](https://github.com/SpectrumQT/XXMI-Launcher/blob/main/src/xxmi_launcher/core/packages/migoto_package.py). This is why the runtime decompression belongs in the shared XXMI DLL layer rather than in three separate game-specific DLLs.
+
 Compatibility must still be verified separately with the GIMI, SRMI, and ZZMI versions currently installed by the launcher. Verify whether launcher update, repair, package-signature, or integrity-check operations replace or reject a locally modified DLL. Do not assume a manual DLL replacement will persist through launcher maintenance.
 
 ## What it changes
