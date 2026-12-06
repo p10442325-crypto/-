@@ -13,7 +13,7 @@ XXMI-Libs-Package v1.4.4 공통 DLL 패치와 Windows 자동 빌드가 성공했
 - ZZMI: Zenless Zone Zero
 - 공통 런타임 기반: SpectrumQT/XXMI-Libs-Package
 
-압축 후보 포맷은 공통 리소스 로더 경로에서 처리하는 DDS / BUF / IB / VB입니다. 사용자 실환경 테스트에서 커스텀 런타임과 압축 리소스 표시가 정상 확인됐습니다. 릴리스 호환성 기록을 위해서는 게임별 임포터 버전, Launcher 버전, 사용한 리소스 종류를 테스트 매트릭스로 남기는 것이 좋습니다.
+압축 후보 포맷은 DDS / BUF / IB / VB 네 종류입니다. 파일을 이미지나 메시 데이터로 다시 인코딩하지 않고 원본 바이트를 그대로 Zstandard로 압축합니다. 따라서 DDS의 DXGI/FourCC 포맷, 해상도, 밉맵과 BUF/IB/VB 데이터 바이트는 복원 시 동일합니다. INI의 정적 `filename =` 참조가 확인된 리소스만 런타임 후보로 압축하며, 동적 스크립트 참조는 자동 판별하지 못합니다.
 
 ## 현재 기능 (v0.5.0-alpha1)
 
@@ -51,7 +51,13 @@ py -3.11 -m mod_optimizer
 
 모든 출력은 원본 모드 폴더 바깥의 새 폴더에 생성됩니다.
 
-GUI의 **여러 모드 일괄 처리** 버튼으로 상위 폴더 검색, 분석/미리보기/런타임 작업 선택, 모드별 진행 상황을 사용할 수 있습니다. 미리보기와 런타임 결과는 원본 폴더 구조를 유지한 하나의 `Mods` 폴더에 모이므로, 모드별 결과를 일일이 옮길 필요 없이 그 폴더의 내용을 게임 Mods 폴더에 한 번에 복사하면 됩니다. **배치 중지**는 현재 모드를 마친 뒤 다음 모드부터 중단하고 보고서를 남깁니다. 원본 모드는 변경하지 않습니다.
+GUI의 **여러 모드 일괄 처리** 버튼으로 상위 폴더 검색, 분석/미리보기/런타임 작업 선택, 현재 모드와 파일 단위 진행 상황을 볼 수 있습니다.
+
+- **런타임** 출력의 `Mods`는 기존 폴더를 대체하는 완성본이 아닙니다. 압축에 성공한 새 `.zst` 파일과 경로가 바뀐 INI만 원본과 같은 상대 경로로 담는 *변경분(overlay)* 입니다. 이 폴더의 **내용물만** 기존 게임 `Mods`에 같은 경로로 복사/덮어쓰기 하세요. 기존 `Mods` 전체를 지우거나 교체하지 않습니다.
+- 원본 DDS/BUF/IB/VB는 그대로 보존됩니다. 디스크 공간까지 회수하려면 `remove-originals-after-testing.txt`에 나온 원본 파일을 커스텀 런타임으로 인게임 로딩을 확인한 뒤에만 직접 삭제하세요. 프로그램은 원본을 자동 삭제하지 않습니다.
+- **미리보기**는 비교 측정 전용이며 `Preview` 폴더에 저장됩니다. `assets` / `metadata`로 나뉘는 비설치용 결과이므로 게임 Mods에 복사하면 안 됩니다.
+
+진행 중에는 파일 경로와 파일 수를 표시합니다. 대용량 파일을 압축하고 복원 검증하는 동안 같은 파일명이 잠시 유지될 수 있으며, **배치 중지**는 현재 모드 작업을 마친 뒤 다음 모드부터 중단합니다. 원본 모드 폴더는 변경하지 않습니다.
 
 ## 여러 모드 일괄 처리 (CLI)
 
@@ -76,7 +82,7 @@ py -3.11 -m mod_optimizer --batch-parent "D:\Mods" --batch-depth 2 --batch-actio
 py -3.11 -m mod_optimizer --batch-folder "D:\Mods\ModA" --batch-folder "D:\Mods\ModB" --batch-action runtime --batch-output "D:\Output\Batch_Runtime"
 ~~~
 
-완료 후 `batch-report.json`과 Excel에서 열기 쉬운 UTF-8 BOM `batch-report.csv`가 생성됩니다. 보고서에는 모드별 성공/실패, 원본/출력 크기, 절감량, 압축/원본 유지 개수, 스캔 진단이 기록됩니다. 미리보기/런타임 작업은 통합 `Mods` 폴더에 원본 디렉터리 구조를 유지해 저장합니다. 게임의 Mods 폴더에 복사할 때는 이 통합 폴더의 내용을 한 번에 복사하면 됩니다. 일부 실패가 있으면 CLI 종료 코드는 1이 됩니다.
+완료 후 `batch-report.json`과 Excel에서 열기 쉬운 UTF-8 BOM `batch-report.csv`가 생성됩니다. 런타임 배치의 `Mods` 폴더에는 변경된 INI와 `.zst` 파일만 들어가며, 기존 게임 `Mods`에 같은 경로로 병합합니다. 전체 폴더를 대체하지 마세요. 원본 리소스 삭제 후보는 `remove-originals-after-testing.txt`에 별도로 기록됩니다. 미리보기 배치는 `Preview`에 생성되며 설치용이 아닙니다. 일부 실패가 있으면 CLI 종료 코드는 1이 됩니다.
 
 런타임 배치 결과도 일반 XXMI에서 바로 설치할 수 있는 폴더가 아닙니다. 호환되는 커스텀 런타임이 필요하며, 원본 모드 폴더는 변경하지 않습니다.
 
@@ -96,6 +102,7 @@ py -3.11 -m mod_optimizer "D:\Mods\MyMod" --runtime-candidate --output "D:\Temp\
 - 복원 검증을 통과한 파일만 해당 INI filename 경로에 .zst를 추가합니다.
 - 압축해도 작아지지 않는 파일은 원본 이름과 바이트를 그대로 복사합니다.
 - 정적 INI 참조가 확인되지 않는 파일도 안전을 위해 원본 상태로 둡니다.
+- DDS / BUF / IB / VB의 파일 바이트는 손실 없이 보존되며, 이미지 재인코딩이나 메시 포맷 변환은 하지 않습니다.
 - 원본 모드와 INI는 수정하지 않습니다.
 
 결과 폴더에는 runtime-manifest.json과 REQUIRES_CUSTOM_XXMI_RUNTIME.txt가 생성됩니다. manifest에는 `runtime_family: XXMI`, `runtime_source_version: v1.4.4`, 그리고 의도한 대상 임포터 `GIMI / SRMI / ZZMI`가 기록됩니다. `importer_compatibility_verified`는 실제 게임 테스트를 통과한 임포터만 추가하며, 현재는 빈 목록입니다.
