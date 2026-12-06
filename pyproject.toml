@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "3dmigoto-mod-optimizer"
+version = "0.1.0"
+description = "Safe analyzer for 3DMigoto/GIMI mod folders"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Mod Optimizer contributors" }]
+dependencies = []
+
+[project.scripts]
+mod-optimizer = "mod_optimizer.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
