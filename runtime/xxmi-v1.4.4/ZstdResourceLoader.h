@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // Zstandard resource reader for the XXMI / 3DMigoto runtime patch.
 // Copyright (C) 2026 3DMigoto Mod Optimizer contributors
 
@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cwchar>
+#include <cstring>
 #include <limits>
 #include <string>
 #include <vector>
