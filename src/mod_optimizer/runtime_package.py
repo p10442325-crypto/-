@@ -134,6 +134,7 @@ def create_runtime_candidate(
     payload_stored_bytes = 0
     compressed_input_bytes = 0
     compressed_stored_bytes = 0
+    referenced_payload_stored_bytes = 0
     unreferenced_payload_bytes = 0
     unreferenced_payload_stored_bytes = 0
     compressed_count = 0
@@ -235,6 +236,7 @@ def create_runtime_candidate(
                         raw_fallback_count += 1
 
                     payload_stored_bytes += stored_size
+                    referenced_payload_stored_bytes += stored_size
                     resource_rows.append(
                         {
                             "source_path": relative,
@@ -303,6 +305,12 @@ def create_runtime_candidate(
             "payload_stored_bytes": payload_stored_bytes,
             "compressed_input_bytes": compressed_input_bytes,
             "compressed_stored_bytes": compressed_stored_bytes,
+            "static_ini_referenced_payload_stored_bytes": referenced_payload_stored_bytes,
+            "static_ini_referenced_payload_saved_bytes": compressed_input_bytes - referenced_payload_stored_bytes,
+            "static_ini_referenced_payload_saved_percent": (
+                round(((compressed_input_bytes - referenced_payload_stored_bytes) / compressed_input_bytes) * 100, 2)
+                if compressed_input_bytes else 0.0
+            ),
             "unreferenced_payload_bytes_left_raw": unreferenced_payload_bytes,
             "unreferenced_payload_stored_bytes": unreferenced_payload_stored_bytes,
             "compressed_files": compressed_count,
