@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 try:
     import zstandard
@@ -11,6 +12,7 @@ except ImportError:  # pragma: no cover - dependency is declared in pyproject
     zstandard = None
 
 from mod_optimizer.analyzer import analyze_directory
+from mod_optimizer import runtime_package
 from mod_optimizer.runtime_package import RuntimePackageError, create_runtime_candidate
 
 
@@ -83,6 +85,37 @@ class RuntimePackageTests(unittest.TestCase):
             self.assertEqual(manifest["static_ini_referenced_payload_stored_bytes"], stored_referenced)
             self.assertEqual(manifest["static_ini_referenced_payload_saved_bytes"], len(diffuse) + len(mesh) - stored_referenced)
             self.assertEqual(result["static_ini_referenced_payload_saved_percent"], manifest["static_ini_referenced_payload_saved_percent"])
+
+    def test_keeps_assets_above_runtime_restore_limit_raw(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            source = base / "sample_mod"
+            source.mkdir()
+            payload = b"large-buffer-test-pattern" * 256
+            (source / "Mod.ini").write_text(
+                "[Resource]\nfilename = Large.buf\n",
+                encoding="utf-8",
+            )
+            (source / "Large.buf").write_bytes(payload)
+            report = analyze_directory(source, hash_duplicates=False)
+            output = base / "candidate"
+
+            # Lower the limit in this test so the boundary is exercised without
+            # creating a real 512 MiB test fixture.
+            with patch.object(runtime_package, "MAX_RUNTIME_RESOURCE_BYTES", len(payload) - 1):
+                result = create_runtime_candidate(report, output, level=5)
+
+            self.assertTrue((output / "Large.buf").is_file())
+            self.assertFalse((output / "Large.buf.zst").exists())
+            self.assertIn("filename = Large.buf", (output / "Mod.ini").read_text(encoding="utf-8"))
+
+            manifest = json.loads((output / "runtime-manifest.json").read_text(encoding="utf-8"))
+            row = next(item for item in manifest["resources"] if item["source_path"] == "Large.buf")
+            self.assertEqual(row["codec"], "raw_runtime_limit")
+            self.assertEqual(manifest["runtime_max_resource_bytes"], len(payload) - 1)
+            self.assertEqual(manifest["runtime_limit_fallback_files"], 1)
+            self.assertEqual(manifest["static_ini_referenced_payload_saved_bytes"], 0)
+            self.assertEqual(result["static_ini_referenced_payload_saved_percent"], 0.0)
 
     def test_rejects_stale_report(self):
         with tempfile.TemporaryDirectory() as temp:
