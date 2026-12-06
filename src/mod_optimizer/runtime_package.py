@@ -44,7 +44,11 @@ def _restore_and_hash(
     total = 0
     next_report = 16 * CHUNK_SIZE
     with path.open("rb") as compressed_file:
-        with zstandard_module.ZstdDecompressor().stream_reader(compressed_file) as reader:
+        # The outer context owns the file handle. Do not let Zstandard close it.
+        with zstandard_module.ZstdDecompressor().stream_reader(
+            compressed_file,
+            closefd=False,
+        ) as reader:
             while chunk := reader.read(CHUNK_SIZE):
                 digest.update(chunk)
                 total += len(chunk)
