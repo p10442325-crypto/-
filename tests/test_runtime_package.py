@@ -141,10 +141,10 @@ class RuntimePackageTests(unittest.TestCase):
             self.assertFalse((output / "REQUIRES_CUSTOM_XXMI_RUNTIME.txt").exists())
 
             rewritten = (output / "mod.ini").read_text(encoding="utf-8")
-            self.assertIn("Textures\\\\Albedo.DDS.zst", rewritten)
-            self.assertIn("Model\\\\Buffers\\\\Weights.BUF.zst", rewritten)
-            self.assertIn("Model\\\\Buffers\\\\Indices.IB.zst", rewritten)
-            self.assertIn("Model\\\\Buffers\\\\Vertices.VB.zst", rewritten)
+            self.assertIn("Textures\\Albedo.DDS.zst", rewritten)
+            self.assertIn("Model\\Buffers\\Weights.BUF.zst", rewritten)
+            self.assertIn("Model\\Buffers\\Indices.IB.zst", rewritten)
+            self.assertIn("Model\\Buffers\\Vertices.VB.zst", rewritten)
 
             for relative, original in payloads.items():
                 compressed = output / f"{relative}.zst"
