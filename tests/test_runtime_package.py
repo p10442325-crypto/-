@@ -165,7 +165,7 @@ class RuntimePackageTests(unittest.TestCase):
             )
             self.assertEqual(
                 manifest["payload_format_counts"],
-                {".buf": 1, ".dds": 1, ".ib": 1, ".vb": 1},
+                {".buf": 1, ".dds": 2, ".ib": 1, ".vb": 1},
             )
             self.assertTrue(progress_updates)
             self.assertEqual(progress_updates[-1][0], progress_updates[-1][1])
