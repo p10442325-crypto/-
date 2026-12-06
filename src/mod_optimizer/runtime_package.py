@@ -333,7 +333,6 @@ def create_runtime_candidate(
             "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
             "format": "xxmi-zstandard-runtime-overlay",
             "package_mode": "delta_overlay",
-            "overlay_only": True,
             "overlay_files": sorted(set(overlay_files)),
             "source_files_to_remove": sorted(set(source_files_to_remove)),
             "runtime_family": "XXMI",
