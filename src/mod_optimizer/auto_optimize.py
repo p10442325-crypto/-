@@ -65,6 +65,7 @@ def _verify_full_copy(source: Path, candidate: Path) -> None:
 
 
 def _write_batch_reports(output_root: Path, batch: dict) -> None:
+    output_root.mkdir(parents=True, exist_ok=True)
     report_path = output_root / "batch-report.json"
     report_path.write_text(
         json.dumps(batch, ensure_ascii=False, indent=2),
