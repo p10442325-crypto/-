@@ -37,8 +37,7 @@ class RuntimeOverlayInstallTests(unittest.TestCase):
         manifest_path.write_text(
             json.dumps({
                 "package_mode": "delta_overlay",
-                "overlay_only": True,
-                "overlay_files": ["Aino.ini", "buffers/Mesh.buf.zst"],
+                    "overlay_files": ["Aino.ini", "buffers/Mesh.buf.zst"],
                 "required_existing_files": [
                     "textures/Head.png",
                     "buffers/RawFallback.buf",
