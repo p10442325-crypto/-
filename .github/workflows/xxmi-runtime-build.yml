@@ -1,0 +1,59 @@
+name: XXMI Zstandard runtime build
+
+on:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xxmi-zstd-runtime-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  patch-and-build:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout optimizer
+        uses: actions/checkout@v4
+
+      - name: Checkout pinned XXMI source
+        uses: actions/checkout@v4
+        with:
+          repository: SpectrumQT/XXMI-Libs-Package
+          ref: 78849a075731366c6e302353adff16bfcf23cf74
+          path: xxmi
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v3
+        with:
+          vs-version: "17.0"
+
+      - name: Apply Zstandard runtime patch
+        shell: pwsh
+        run: ./scripts/apply_xxmi_zstd_patch.ps1 -XxmiPath "${{ github.workspace }}/xxmi"
+
+      - name: Restore XXMI native dependencies
+        shell: pwsh
+        env:
+          VCPKG_BINARY_SOURCES: "clear;files,${{ github.workspace }}/.vcpkg-binary-cache,readwrite"
+        run: ./xxmi/tools/restore-deps.ps1
+
+      - name: Build patched XXMI Release x64
+        shell: pwsh
+        run: ./xxmi/tools/build.ps1 -Configuration Release -SkipDependencyRestore -Rebuild
+
+      - name: Upload patched XXMI DLL
+        uses: actions/upload-artifact@v4
+        with:
+          name: XXMI-Zstandard-DLL-Release-x64
+          path: xxmi/x64/Release/d3d11.dll
+          if-no-files-found: error
+          retention-days: 30
