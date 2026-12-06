@@ -32,12 +32,12 @@ class RuntimeOverlayInstallTests(unittest.TestCase):
         )
         (overlay_mod / "buffers" / "Mesh.buf.zst").write_bytes(b"zstd-frame-for-test")
 
-        manifest_path = batch_root / "manifests" / "001_Aino.runtime-manifest.json"
+        manifest_path = batch_root / "manifests" / "001_Aino.manifest.json"
         manifest_path.parent.mkdir(parents=True)
         manifest_path.write_text(
             json.dumps({
                 "package_mode": "delta_overlay",
-                    "overlay_files": ["Aino.ini", "buffers/Mesh.buf.zst"],
+                "overlay_files": ["Aino.ini", "buffers/Mesh.buf.zst"],
                 "required_existing_files": [
                     "textures/Head.png",
                     "buffers/RawFallback.buf",
@@ -105,7 +105,7 @@ class RuntimeOverlayInstallTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp)
             batch_root, target_root, _target_mod, ini_path = self._fixture(base)
-            manifest_path = batch_root / "manifests" / "001_Aino.runtime-manifest.json"
+            manifest_path = batch_root / "manifests" / "001_Aino.manifest.json"
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             manifest["overlay_files"].append("../outside.ini")
             manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
