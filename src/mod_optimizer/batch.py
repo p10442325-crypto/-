@@ -166,6 +166,21 @@ def run_batch(
             )
 
     layout_root = None
+    if source_parent is None and action != "analyze":
+        # Explicit --batch-folder lists still need a mergeable output tree.
+        # Infer their common parent so relative mod paths match the source tree.
+        try:
+            common_parent = Path(os.path.commonpath([str(item) for item in roots])).resolve(strict=True)
+            if common_parent in roots:
+                common_parent = common_parent.parent
+            if common_parent.is_dir() and all(
+                source == common_parent or common_parent in source.parents
+                for source in roots
+            ):
+                layout_root = common_parent
+        except (OSError, ValueError):
+            layout_root = None
+
     if source_parent is not None:
         raw_layout_root = Path(source_parent).expanduser()
         if raw_layout_root.is_symlink():
