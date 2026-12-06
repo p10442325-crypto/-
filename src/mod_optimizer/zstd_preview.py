@@ -236,6 +236,9 @@ def create_zstd_preview(
             "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
             "codec": "Zstandard",
             "level": level,
+            "target_runtime_family": "XXMI",
+            "intended_importers": ["GIMI", "SRMI", "ZZMI"],
+            "installable_by_stock_xxmi": False,
             "installable_by_stock_3dmigoto": False,
             "warning": (
                 "Preview only. Stock 3DMigoto does not load .zst resources. "
