@@ -86,6 +86,30 @@ class BatchTests(unittest.TestCase):
             self.assertTrue((first / "mesh.buf").is_file())
             self.assertFalse((first / "mesh.buf.zst").exists())
 
+    def test_selected_mods_folder_itself_can_be_a_single_mod(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            mods = base / "Mods"
+            mods.mkdir()
+            (mods / "Mod.ini").write_text(
+                "[Resource]\nfilename = Mesh.buf\n",
+                encoding="utf-8",
+            )
+            (mods / "Mesh.buf").write_bytes(b"mesh-data-pattern-0123456789" * 4000)
+
+            result = run_batch(
+                [mods],
+                base / "work",
+                source_parent=mods,
+                level=5,
+            )
+
+            overlay = base / "work" / "Overlay"
+            self.assertEqual(result["summary"]["mods_succeeded"], 1)
+            self.assertTrue((overlay / "Mod.ini").is_file())
+            self.assertTrue((overlay / "Mesh.buf.zst").is_file())
+            self.assertEqual(Path(result["mods"][0]["output"]).resolve(), overlay.resolve())
+
     def test_cancel_before_processing_creates_report_but_no_mod_overlay(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp)
