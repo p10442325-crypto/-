@@ -51,6 +51,33 @@ py -3.11 -m mod_optimizer
 
 모든 출력은 원본 모드 폴더 바깥의 새 폴더에 생성됩니다.
 
+## 여러 모드 일괄 처리 (CLI)
+
+여러 모드를 한 번에 분석하거나 각각의 압축 결과를 만들 수 있습니다. 각 모드는 독립적으로 처리되며 서로 합쳐지지 않습니다. 한 모드에서 오류가 나도 나머지 모드는 계속 처리합니다. 출력 경로는 **아직 존재하지 않는 새 폴더**여야 합니다.
+
+부모 폴더 아래에서 INI가 있는 모드 폴더를 자동 검색해 일괄 분석합니다.
+
+~~~powershell
+py -3.11 -m mod_optimizer --batch-parent "D:\Mods" --batch-depth 2 --batch-action analyze --batch-output "D:\Reports\Mods_Analysis"
+~~~
+
+같은 방식으로 무손실 미리보기 또는 커스텀 런타임 후보를 만들 수 있습니다.
+
+~~~powershell
+py -3.11 -m mod_optimizer --batch-parent "D:\Mods" --batch-depth 2 --batch-action preview --batch-output "D:\Output\Mods_Preview" --zstd-level 19
+py -3.11 -m mod_optimizer --batch-parent "D:\Mods" --batch-depth 2 --batch-action runtime --batch-output "D:\Output\Mods_Runtime" --zstd-level 19
+~~~
+
+검색 대신 처리할 폴더를 직접 여러 번 지정할 수도 있습니다.
+
+~~~powershell
+py -3.11 -m mod_optimizer --batch-folder "D:\Mods\ModA" --batch-folder "D:\Mods\ModB" --batch-action runtime --batch-output "D:\Output\Batch_Runtime"
+~~~
+
+완료 후 `batch-report.json`과 Excel에서 열기 쉬운 UTF-8 BOM `batch-report.csv`가 생성됩니다. 보고서에는 모드별 성공/실패, 원본/출력 크기, 절감량, 압축/원본 유지 개수, 스캔 진단이 기록됩니다. 일부 실패가 있으면 CLI 종료 코드는 1이 됩니다. 현재 배치 기능은 CLI부터 제공하며, GUI 다중 선택·취소·재개 기능은 후속 작업입니다.
+
+런타임 배치 결과도 일반 XXMI에서 바로 설치할 수 있는 폴더가 아닙니다. 호환되는 커스텀 런타임이 필요하며, 원본 모드 폴더는 변경하지 않습니다.
+
 ## 커스텀 XXMI 런타임 후보 만들기
 
 GUI 버튼을 누르거나 명령줄에서 실행합니다.

@@ -53,10 +53,11 @@
 
 ## v0.6 — batch processing and runtime lifecycle
 
-- [ ] Batch-select multiple mod roots or discover mod folders under a parent directory without merging their contents. (Issue #2)
-- [ ] Batch analyze, preview, and build runtime candidates with per-mod progress, cancellation, and continue-on-error behavior.
-- [ ] Produce per-mod manifests plus aggregate CSV/JSON summary (input/output bytes, savings, compressed/raw counts, warnings, failures).
-- [ ] Add safe output naming, collision detection, dry-run, and restart/resume rules; never modify source mods.
+- [x] CLI batch accepts explicit mod roots or discovers INI-bearing mod folders under a parent; each mod remains separate. (Issue #2)
+- [x] Batch analyze, preview, and build runtime candidates; report per-mod progress and continue after individual failures.
+- [x] Write per-mod result rows and aggregate CSV/JSON summaries (input/output bytes, savings, compressed/raw counts, diagnostics, failures); compressed package actions retain their own manifests.
+- [x] Use indexed output names, reject overlapping source roots and existing/overlapping output folders; never modify source mods.
+- [ ] Add GUI multi-select, cancellation, dry-run, and restart/resume support.
 - [ ] Embed runtime build metadata: upstream repository and exact commit, patch version, architecture/configuration, DLL SHA-256.
 - [ ] Detect runtime/candidate version mismatches before activation.
 - [ ] Check upstream XXMI-Libs-Package releases/commits and notify when an update is available; do not auto-patch or replace DLLs.
