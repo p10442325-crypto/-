@@ -164,7 +164,7 @@ def create_runtime_candidate(
                 ini_sources.append((relative, source_file))
                 processed += 1
                 if progress_callback:
-                    progress_callback(processed, len(source_files), relative)
+                    progress_callback(processed, total_progress, relative)
                 continue
 
             if record.extension in PAYLOAD_EXTENSIONS:
