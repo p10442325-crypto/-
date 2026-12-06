@@ -25,10 +25,17 @@ class BatchError(RuntimeError):
     """Raised when a batch cannot be started safely."""
 
 
+_NON_MOD_INI_NAMES = {"desktop.ini", "thumbs.ini"}
+
+
 def _contains_ini(path: Path) -> bool:
+    """Return whether a directory contains a real mod INI, ignoring Windows metadata."""
     try:
         return any(
-            item.is_file() and not item.is_symlink() and item.suffix.casefold() == ".ini"
+            item.is_file()
+            and not item.is_symlink()
+            and item.suffix.casefold() == ".ini"
+            and item.name.casefold() not in _NON_MOD_INI_NAMES
             for item in path.iterdir()
         )
     except OSError:
@@ -139,6 +146,7 @@ def run_batch(
     cancel_event: Event | None = None,
     source_parent: Path | str | None = None,
     file_progress_callback: Callable[[int, int, str, int, int, str], None] | None = None,
+    install_tree_name: str = "Mods",
 ) -> dict:
     """Process each mod independently and write aggregate JSON/CSV reports.
 
@@ -150,6 +158,13 @@ def run_batch(
         raise ValueError(f"지원하지 않는 배치 작업입니다: {action}")
     if not 1 <= level <= 22:
         raise ValueError("Zstandard 압축 레벨은 1~22 사이여야 합니다.")
+    if (
+        not isinstance(install_tree_name, str)
+        or not install_tree_name
+        or Path(install_tree_name).name != install_tree_name
+        or install_tree_name in {".", ".."}
+    ):
+        raise ValueError("설치 트리 이름은 단일 폴더 이름이어야 합니다.")
 
     roots = _normalize_roots(folders)
     raw_output = Path(output_dir).expanduser()
@@ -198,7 +213,7 @@ def run_batch(
 
     output_root.parent.mkdir(parents=True, exist_ok=True)
     output_root.mkdir(parents=False, exist_ok=False)
-    install_tree = output_root / "Mods" if action == "runtime" else None
+    install_tree = output_root / install_tree_name if action == "runtime" else None
     preview_tree = output_root / "Preview" if action == "preview" else None
     # Do not pre-create the tree: when the selected parent is itself a mod,
     # its overlay target is the tree root and must not already exist.
