@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import io
 import json
 import os
 import tempfile
@@ -54,12 +53,12 @@ class ZstdPreviewTests(unittest.TestCase):
             self.assertEqual(skin_entry["codec"], "zstd")
             self.assertTrue(compressed_skin.is_file())
 
-            # The preview writes streaming Zstandard frames without a content-size
-            # field, so verify through stream_reader rather than one-shot decompress().
-            with io.BytesIO(compressed_skin.read_bytes()) as compressed_stream:
-                with zstandard.ZstdDecompressor().stream_reader(compressed_stream) as reader:
-                    restored_asset = reader.read()
-            self.assertEqual(restored_asset, raw_asset)
+            compressed_bytes = compressed_skin.read_bytes()
+            self.assertEqual(zstandard.frame_content_size(compressed_bytes), len(raw_asset))
+            self.assertEqual(
+                zstandard.ZstdDecompressor().decompress(compressed_bytes),
+                raw_asset,
+            )
 
             self.assertTrue((output / "metadata" / "mod.ini").is_file())
             self.assertTrue((output / "metadata" / "preview.jpg").is_file())

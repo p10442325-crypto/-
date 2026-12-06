@@ -98,7 +98,7 @@ def create_zstd_preview(
     compressor = zstandard_module.ZstdCompressor(
         level=level,
         write_checksum=True,
-        write_content_size=False,
+        write_content_size=True,
     )
 
     asset_rows: list[dict] = []
@@ -138,7 +138,7 @@ def create_zstd_preview(
 
                 with source_file.open("rb") as source_stream:
                     with compressed_path.open("wb") as compressed_stream:
-                        with compressor.stream_writer(compressed_stream, closefd=False) as writer:
+                        with compressor.stream_writer(compressed_stream, size=record.size_bytes, closefd=False) as writer:
                             while chunk := source_stream.read(CHUNK_SIZE):
                                 writer.write(chunk)
 
