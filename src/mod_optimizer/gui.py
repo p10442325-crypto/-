@@ -197,12 +197,12 @@ class ModOptimizerApp:
             mod_index: int, mod_total: int, source: str,
             current_file: int, total_files: int, relative_path: str,
         ) -> None:
-            self.root.after(
-                0,
-                lambda: self.status_var.set(
-                    f"모드 {mod_index}/{mod_total} · 파일 {current_file}/{total_files} · {relative_path}"
-                ),
+            status = (
+                f"모드 {mod_index}/{mod_total} · {relative_path}"
+                if total_files <= 0
+                else f"모드 {mod_index}/{mod_total} · 파일 {current_file}/{total_files} · {relative_path}"
             )
+            self.root.after(0, lambda text=status: self.status_var.set(text))
 
         def worker() -> None:
             try:
