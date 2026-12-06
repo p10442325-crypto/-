@@ -138,7 +138,6 @@ def run_batch(
     output_root.parent.mkdir(parents=True, exist_ok=True)
     output_root.mkdir(parents=False, exist_ok=False)
     overlay_root = output_root / "Overlay"
-    overlay_root.mkdir()
 
     summary = {
         "mods_total": len(roots),
