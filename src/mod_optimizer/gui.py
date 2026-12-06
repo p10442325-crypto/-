@@ -12,6 +12,7 @@ from .batch import discover_mod_roots, run_batch
 from .cleanup import create_clean_copy
 from .cli import _format_size
 from .overlay_install import install_runtime_overlay
+from .auto_optimize import optimize_mods_folder
 
 
 class ModOptimizerApp:
@@ -46,6 +47,19 @@ class ModOptimizerApp:
             wraplength=1100,
         )
         description.pack(anchor="w", pady=(4, 12))
+
+        auto_row = ttk.Frame(outer)
+        auto_row.pack(fill="x", pady=(0, 8))
+        self.auto_optimize_button = ttk.Button(
+            auto_row,
+            text="Mods 폴더 자동 최적화 + 설치",
+            command=self._auto_optimize,
+        )
+        self.auto_optimize_button.pack(side="left")
+        ttk.Label(
+            auto_row,
+            text="Mods 폴더 하나만 고르면 모드 검색·압축·백업·안전 설치까지 자동 처리합니다.",
+        ).pack(side="left", padx=(10, 0))
 
         path_row = ttk.Frame(outer)
         path_row.pack(fill="x", pady=(0, 8))
@@ -138,6 +152,189 @@ class ModOptimizerApp:
         )
         warning.pack(anchor="w", pady=(8, 0))
 
+    def _auto_optimize(self) -> None:
+        if self._busy:
+            return
+
+        mods_text = filedialog.askdirectory(title="게임의 Mods 폴더 선택")
+        if not mods_text:
+            return
+        mods_root = Path(mods_text)
+
+        confirmed = messagebox.askyesno(
+            "Mods 폴더 자동 최적화 + 설치",
+            f"선택한 폴더:
+{mods_root}
+
+"
+            "• 하위 폴더를 자동 탐색해 INI가 있는 모드를 모두 찾습니다.
+"
+            "• 정적으로 참조되는 DDS / BUF / IB / VB 중 압축 이득이 있는 파일만 무손실 압축합니다.
+"
+            "• 변경된 INI와 새 .zst 파일만 선택한 Mods 폴더에 바로 병합합니다.
+"
+            "• Mods 전체를 교체하거나 원본 DDS / BUF / IB / VB를 삭제하지 않습니다.
+"
+            "• PNG 등 기존 미압축 참조 파일을 먼저 검사하고, 누락되면 설치하지 않습니다.
+"
+            "• 모드 하나라도 실패하거나 취소되면 일부만 설치하지 않고 전체 설치를 건너뜁니다.
+
+"
+            "결과와 백업은 선택한 Mods 폴더의 상위 폴더에 자동 저장됩니다.
+"
+            "Zstandard를 지원하는 커스텀 XXMI 런타임이 준비된 경우에만 진행하세요.
+
+"
+            "계속할까요?",
+        )
+        if not confirmed:
+            return
+
+        cancel_event = threading.Event()
+        self._batch_cancel_event = cancel_event
+        self._busy = True
+        for button in (
+            self.clean_button, self.zstd_button, self.runtime_button,
+            self.batch_button, self.install_overlay_button, self.auto_optimize_button,
+        ):
+            button.configure(state="disabled")
+        self.batch_cancel_button.configure(state="normal")
+        self.status_var.set("Mods 전체 검색 및 자동 최적화 시작...")
+
+        def report_progress(current: int, total: int, source: str, status: str) -> None:
+            self.root.after(
+                0,
+                lambda: self.status_var.set(
+                    f"자동 처리 {current}/{total} · {status}: {source}"
+                ),
+            )
+
+        def report_file_progress(
+            mod_index: int, mod_total: int, source: str,
+            current_file: int, total_files: int, relative_path: str,
+        ) -> None:
+            if total_files <= 0:
+                label = f"모드 {mod_index}/{mod_total} · {relative_path}"
+            else:
+                label = (
+                    f"모드 {mod_index}/{mod_total} · 파일 "
+                    f"{current_file}/{total_files} · {relative_path}"
+                )
+            self.root.after(0, lambda text=label: self.status_var.set(text))
+
+        def worker() -> None:
+            try:
+                result = optimize_mods_folder(
+                    mods_root,
+                    level=19,
+                    max_depth=32,
+                    progress_callback=report_progress,
+                    file_progress_callback=report_file_progress,
+                    cancel_event=cancel_event,
+                )
+            except Exception as exc:
+                self.root.after(0, lambda error=exc: self._auto_optimize_finished(error=error))
+            else:
+                self.root.after(0, lambda data=result: self._auto_optimize_finished(result=data))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _auto_optimize_finished(
+        self,
+        result: dict | None = None,
+        error: Exception | None = None,
+    ) -> None:
+        self._busy = False
+        self._batch_cancel_event = None
+        for button in (
+            self.clean_button, self.zstd_button, self.runtime_button,
+            self.batch_button, self.install_overlay_button, self.auto_optimize_button,
+        ):
+            button.configure(state="normal")
+        self.batch_cancel_button.configure(state="disabled")
+
+        if error is not None:
+            self.status_var.set("Mods 자동 최적화 실패")
+            messagebox.showerror("Mods 자동 최적화 실패", str(error))
+            return
+
+        assert result is not None
+        batch = result["batch"]
+        summary = batch["summary"]
+        output_root = result["output_root"]
+        self.status_var.set(
+            f"Mods 자동 처리 완료 · 모드 {summary['mods_succeeded']}/{summary['mods_total']}개 · "
+            f"변경 파일 {summary['changed_files']}개"
+        )
+
+        message = (
+            f"Mods 폴더:
+{result['mods_root']}
+
+"
+            f"검색한 모드: {summary['mods_total']}개
+"
+            f"처리 성공: {summary['mods_succeeded']}개 / 실패: {summary['mods_failed']}개 / "
+            f"취소: {summary['mods_cancelled']}개
+"
+            f"압축된 리소스: {summary['compressed_files']}개
+"
+            f"변경 파일: {summary['changed_files']}개
+"
+            f"예상 리소스 절감: {_format_size(summary['saved_bytes'])} "
+            f"({summary['saved_percent']}%)
+
+"
+            f"결과 및 백업:
+{output_root}
+"
+        )
+
+        if result["status"] == "installed":
+            deployment = result["deployment"]
+            message += (
+                "
+<설치 완료>
+"
+                f"Mods에 반영한 파일: {deployment['installed_count']}개
+"
+                f"기존 참조 파일 검사: {deployment['required_existing_files_checked']}개
+"
+                f"덮어쓰기 백업:
+{deployment['backup_directory']}
+
+"
+                "원본 파일은 삭제하지 않았습니다. 인게임에서 정상 로드되는지 확인한 뒤에만 "
+                "결과 폴더의 remove-originals-after-testing.txt를 참고해 원본을 정리하세요."
+            )
+            messagebox.showinfo("Mods 자동 최적화 완료", message)
+        elif result["status"] == "incomplete":
+            failed = [
+                f"• {item.get('name', '모드')}: {item.get('error') or item.get('status')}"
+                for item in batch.get("mods", [])
+                if item.get("status") != "success"
+            ]
+            message += (
+                "
+<안전 설치 생략>
+"
+                "하나 이상의 모드가 실패하거나 취소되어 일부 모드만 설치하지 않았습니다. "
+                "선택한 Mods 폴더는 변경하지 않았습니다.
+
+"
+                + "
+".join(failed[:15])
+            )
+            messagebox.showwarning("일부 모드 처리 실패 · 설치하지 않음", message)
+        else:
+            message += (
+                "
+<변경 사항 없음>
+"
+                "압축 이득이 있는 정적 참조 리소스가 없어 Mods 폴더를 변경하지 않았습니다."
+            )
+            messagebox.showinfo("Mods 자동 검사 완료", message)
+
     def _batch_process(self) -> None:
         if self._busy:
             return
@@ -190,7 +387,7 @@ class ModOptimizerApp:
         cancel_event = threading.Event()
         self._batch_cancel_event = cancel_event
         self._busy = True
-        for button in (self.clean_button, self.zstd_button, self.runtime_button, self.batch_button, self.install_overlay_button):
+        for button in (self.clean_button, self.zstd_button, self.runtime_button, self.batch_button, self.install_overlay_button, self.auto_optimize_button):
             button.configure(state="disabled")
         self.batch_cancel_button.configure(state="normal")
         self.status_var.set("모드 폴더 검색 및 일괄 처리 시작...")
@@ -238,7 +435,7 @@ class ModOptimizerApp:
     def _batch_finished(self, result: dict | None = None, error: Exception | None = None) -> None:
         self._busy = False
         self._batch_cancel_event = None
-        for button in (self.clean_button, self.zstd_button, self.runtime_button, self.batch_button, self.install_overlay_button):
+        for button in (self.clean_button, self.zstd_button, self.runtime_button, self.batch_button, self.install_overlay_button, self.auto_optimize_button):
             button.configure(state="normal")
         self.batch_cancel_button.configure(state="disabled")
         if error is not None:
@@ -344,7 +541,7 @@ class ModOptimizerApp:
         self._busy = True
         for button in (
             self.clean_button, self.zstd_button, self.runtime_button,
-            self.batch_button, self.install_overlay_button,
+            self.batch_button, self.install_overlay_button, self.auto_optimize_button,
         ):
             button.configure(state="disabled")
         self.batch_cancel_button.configure(state="disabled")
@@ -380,7 +577,7 @@ class ModOptimizerApp:
         self._busy = False
         for button in (
             self.clean_button, self.zstd_button, self.runtime_button,
-            self.batch_button, self.install_overlay_button,
+            self.batch_button, self.install_overlay_button, self.auto_optimize_button,
         ):
             button.configure(state="normal")
         if error is not None:
@@ -578,6 +775,7 @@ class ModOptimizerApp:
         self._busy = True
         self.clean_button.configure(state="disabled")
         self.zstd_button.configure(state="disabled")
+        self.auto_optimize_button.configure(state="disabled")
         self.status_var.set("Zstandard 무손실 압축 및 복원 검증 중... 원본 파일은 변경하지 않습니다.")
 
         def report_progress(current: int, total: int, name: str) -> None:
@@ -606,6 +804,7 @@ class ModOptimizerApp:
         self._busy = False
         self.clean_button.configure(state="normal")
         self.zstd_button.configure(state="normal")
+        self.auto_optimize_button.configure(state="normal")
         if error is not None:
             self.status_var.set("Zstandard 미리보기 실패")
             messagebox.showerror("Zstandard 미리보기 실패", str(error))
@@ -672,6 +871,7 @@ class ModOptimizerApp:
         self.clean_button.configure(state="disabled")
         self.zstd_button.configure(state="disabled")
         self.runtime_button.configure(state="disabled")
+        self.auto_optimize_button.configure(state="disabled")
         self.status_var.set("커스텀 런타임 후보 생성 중... 원본 파일은 변경하지 않습니다.")
 
         def report_progress(current: int, total: int, name: str) -> None:
@@ -701,6 +901,7 @@ class ModOptimizerApp:
         self.clean_button.configure(state="normal")
         self.zstd_button.configure(state="normal")
         self.runtime_button.configure(state="normal")
+        self.auto_optimize_button.configure(state="normal")
         if error is not None:
             self.status_var.set("커스텀 런타임 후보 생성 실패")
             messagebox.showerror("커스텀 런타임 후보 생성 실패", str(error))
