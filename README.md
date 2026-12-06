@@ -108,6 +108,11 @@ py -3.11 scripts/verify_xxmi_runtime.py "D:\Output\MyMod_runtime_candidate" "D:\
 
 검사는 DLL SHA-256과 upstream commit·패치 버전·아키텍처·빌드 구성이 모두 일치해야 통과합니다. 이는 파일 검증만 수행하며 DLL을 설치하거나 교체하지 않습니다.
 
+### DLL 업데이트 원칙
+
+XXMI Launcher 앱 자체의 업데이트만으로 커스텀 DLL을 바꿀 필요는 없습니다. DLL을 빌드하는 공통 런타임 소스(XXMI-Libs-Package)가 바뀌면 변경 내용을 먼저 검토하고, 로더/API/ABI 등에 영향이 있을 때만 패치 재적용·빌드·회귀 테스트를 합니다. Launcher 복구나 패키지 재배포는 공식 DLL을 다시 설치할 수 있으므로, 이때만 실제 DLL의 SHA-256이 바뀌었는지 확인하면 됩니다. 즉, XXMI가 업데이트될 때마다 DLL을 교체하는 방식이 아닙니다.
+
+
 ### 현재 DLL이 업데이트/복구로 바뀌었는지 확인
 
 XXMI Launcher 업데이트나 복구가 실제 DLL을 다시 배포했는지 확인하고 싶을 때만, 사용자가 직접 선택한 DLL 경로를 검사합니다. 처음 정상 동작을 확인한 DLL의 기준 해시를 별도 JSON 파일로 저장합니다.
