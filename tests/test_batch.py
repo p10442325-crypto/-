@@ -169,7 +169,7 @@ class BatchTests(unittest.TestCase):
             self.assertTrue((output / "Mods" / "config.ini").is_file())
             self.assertTrue((output / "Mods" / "tex.dds.zst").is_file())
             self.assertFalse((output / "Mods" / "OneMod").exists())
-            self.assertEqual(result["mods"][0]["output"], str(output / "Mods"))
+            self.assertTrue(Path(result["mods"][0]["output"]).samefile(output / "Mods"))
 
     def test_cancel_event_stops_before_next_mod_and_still_writes_report(self):
         with tempfile.TemporaryDirectory() as temp:
