@@ -97,7 +97,7 @@ class ModOptimizerApp:
             "path": ("파일", 330),
             "size": ("크기", 100),
             "status": ("INI 참조", 150),
-            "format": ("DDS 정보", 210),
+            "format": ("리소스 형식", 260),
             "duplicate": ("중복", 85),
             "source": ("참조한 INI", 240),
         }
@@ -140,7 +140,7 @@ class ModOptimizerApp:
         action_text = simpledialog.askstring(
             "일괄 작업 종류",
             "작업 입력: analyze(분석), preview(압축 미리보기), runtime(런타임 후보)",
-            initialvalue="analyze",
+            initialvalue="runtime",
             parent=self.root,
         )
         if action_text is None:
@@ -193,6 +193,17 @@ class ModOptimizerApp:
                 lambda: self.status_var.set(f"배치 {current}/{total} · {status}: {source}"),
             )
 
+        def report_file_progress(
+            mod_index: int, mod_total: int, source: str,
+            current_file: int, total_files: int, relative_path: str,
+        ) -> None:
+            self.root.after(
+                0,
+                lambda: self.status_var.set(
+                    f"모드 {mod_index}/{mod_total} · 파일 {current_file}/{total_files} · {relative_path}"
+                ),
+            )
+
         def worker() -> None:
             try:
                 roots = discover_mod_roots(parent, max_depth=depth)
@@ -200,7 +211,7 @@ class ModOptimizerApp:
                     roots, output, action=action, level=19,
                     hash_duplicates=(action == "analyze"),
                     progress_callback=report_progress, cancel_event=cancel_event,
-                    source_parent=parent,
+                    source_parent=parent, file_progress_callback=report_file_progress,
                 )
             except Exception as exc:
                 self.root.after(0, lambda error=exc: self._batch_finished(error=error))
@@ -240,18 +251,34 @@ class ModOptimizerApp:
             f"파일 {summary['file_count']}개 / INI {summary['ini_count']}개\n"
             f"원본 합계: {_format_size(summary['original_bytes'])}\n"
         )
-        if result["action"] != "analyze":
+        if result["action"] == "runtime":
             message += (
-                f"출력 합계: {_format_size(summary['output_bytes'])}\n"
-                f"절감: {_format_size(summary['saved_bytes'])} ({summary['saved_percent']}%)\n"
+                f"변경 파일: {summary['changed_files']}개 · 추가 파일 크기: {_format_size(summary['output_bytes'])}\n"
+                f"원본 리소스 교체 시 예상 절감: {_format_size(summary['saved_bytes'])} "
+                f"({summary['saved_percent']}%)\n"
+            )
+        elif result["action"] == "preview":
+            message += (
+                f"미리보기 출력: {_format_size(summary['output_bytes'])}\n"
+                f"미리보기 절감: {_format_size(summary['saved_bytes'])} ({summary['saved_percent']}%)\n"
             )
         message += (
             f"\n결과 폴더: {result['output_root']}\n"
             f"JSON 보고서: {result['json_report']}\n"
             f"CSV 보고서: {result['csv_report']}\n\n"
-            + (f"게임 Mods 폴더에 복사할 통합 결과: {result['install_tree']}\n\n" if result.get("install_tree") else "")
-            + "원본 모드 폴더는 변경하지 않았습니다."
         )
+        if result.get("install_tree"):
+            message += (
+                f"기존 게임 Mods에 병합할 변경분: {result['install_tree']}\n"
+                "이 폴더는 기존 Mods를 대체하지 않습니다. 안의 파일만 기존 Mods에 같은 경로로 덮어쓰세요.\n"
+                f"원본 리소스 삭제 목록(인게임 확인 후 사용): {result['remove_originals_list']}\n\n"
+            )
+        if result.get("preview_tree"):
+            message += (
+                f"비설치용 압축 미리보기: {result['preview_tree']}\n"
+                "이 결과는 게임 Mods에 복사하지 마세요.\n\n"
+            )
+        message += "원본 모드 폴더는 변경하지 않았습니다."
         messagebox.showinfo("일괄 처리 결과", message)
 
     def _choose_folder(self) -> None:
@@ -291,13 +318,18 @@ class ModOptimizerApp:
             else:
                 status = "판정 보류"
 
-            if record.dds_info and record.dds_info.get("valid_header"):
-                dds = record.dds_info
-                info = f"{dds['width']}×{dds['height']} / {dds['format']} / mip {dds['mip_count']}"
-            elif record.extension == ".dds":
-                info = "헤더 확인 불가"
+            if record.extension == ".dds":
+                if record.dds_info and record.dds_info.get("valid_header"):
+                    dds = record.dds_info
+                    info = f"DDS · {dds['width']}×{dds['height']} / {dds['format']} / mip {dds['mip_count']}"
+                else:
+                    info = "DDS · 헤더 확인 불가"
             else:
-                info = ""
+                info = {
+                    ".buf": "BUF · 버퍼 데이터",
+                    ".ib": "IB · 인덱스 버퍼",
+                    ".vb": "VB · 버텍스 버퍼",
+                }.get(record.extension, record.extension.upper() if record.extension.startswith(".") else record.extension)
 
             duplicate = f"{record.duplicate_count}개 동일" if record.duplicate_count > 1 else ""
             source = ", ".join(record.referenced_by)
