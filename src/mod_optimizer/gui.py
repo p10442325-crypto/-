@@ -113,10 +113,8 @@ class ModOptimizerApp:
         warning = ttk.Label(
             outer,
             text=(
-                "주의: '참조 없음'은 런타임 미사용을 보장하지 않습니다. 제외 기능은 새 복사본만 만들며 "
-                "원본은 수정하지 않습니다. Zstandard 출력도 실험용 자산 패키지이며, 기본 3DMigoto는 "
-                ".zst 파일을 읽지 못합니다. 새 런타임 후보 폴더도 전용 DLL 패치가 준비되기 전에는 "
-                "게임에 설치하면 안 됩니다."
+                "주의: '참조 없음'은 실제 미사용을 보장하지 않습니다. 제외 기능은 새 복사본만 만들며 원본은 수정하지 않습니다. "
+                "기본 XXMI DLL은 .zst를 읽지 못합니다. 런타임 후보는 호환성 확인 전 게임에 설치하지 마세요."
             ),
             foreground="#9a5b00",
             wraplength=1100,
@@ -126,7 +124,7 @@ class ModOptimizerApp:
     def _choose_folder(self) -> None:
         if self._busy:
             return
-        selected = filedialog.askdirectory(title="3DMigoto 모드 폴더 선택")
+        selected = filedialog.askdirectory(title="GIMI / SRMI / ZZMI 모드 폴더 선택")
         if selected:
             self.folder_var.set(selected)
 
@@ -338,18 +336,14 @@ class ModOptimizerApp:
             f"결과 폴더:\n{result['output']}\n\n"
             f"원본 크기: {_format_size(result['original_bytes'])}\n"
             f"미리보기 폴더 크기: {_format_size(result['output_bytes'])}\n"
-            f"절감 크기: {_format_size(result['saved_bytes'])} ({result['saved_percent']}%)\n\n"
-            f"압축한 리소스: {result['compressed_asset_files']}개\n"
-            f"원본 그대로 보관한 리소스: {result['raw_asset_files']}개\n"
-            f"XXMI 후보와 비교 가능한 참조 리소스 절감: {_format_size(result['static_ini_referenced_asset_saved_bytes'])} "
-            f"({result['static_ini_referenced_asset_saved_percent']}%)\n\n"
-            "압축 파일은 전부 SHA-256으로 원본과 동일하게 복원되는지 확인했습니다. "
-            "XXMI 런타임 후보와 비교 가능한 INI 정적 참조 리소스 절감률: "
+            f"전체 미리보기 절감: {_format_size(result['saved_bytes'])} ({result['saved_percent']}%)\n\n"
+            f"압축한 리소스: {result['compressed_asset_files']}개 · 원본 유지: {result['raw_asset_files']}개\n"
+            f"런타임 후보와 같은 기준(정적 INI 참조 파일) 절감: "
             f"{_format_size(result['static_ini_referenced_asset_saved_bytes'])} "
             f"({result['static_ini_referenced_asset_saved_percent']}%)\n\n"
-            "위 수치는 INI에서 정적으로 참조된 DDS/BUF/IB/VB만 비교한 값입니다. "
-            "전체 미리보기 절감률은 미참조 후보까지 압축하므로 런타임 후보와 다를 수 있습니다.\n\n"
-            "압축 파일은 전부 SHA-256으로 원본과 동일하게 복원되는지 확인했습니다. "
+            "전체 미리보기는 미참조 리소스까지 압축하므로 런타임 후보와 절감률이 다를 수 있습니다. "
+            "같은 기준으로 비교하려면 위의 정적 INI 참조 파일 절감률을 사용하세요.\n\n"
+            "모든 압축 파일은 SHA-256 복원 검증을 통과했습니다. "
             "이 미리보기는 게임에 바로 넣을 수 없으며, 원본 모드는 변경하지 않았습니다.",
         )
 
