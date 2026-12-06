@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import shutil
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from threading import Event
 from typing import Callable
 
@@ -71,6 +71,126 @@ def _write_batch_report(output_root: Path, batch: dict) -> None:
         encoding="utf-8",
     )
 
+
+
+def _safe_candidate_relative(value: str) -> PurePosixPath:
+    if not isinstance(value, str) or not value.strip():
+        raise AutoOptimizeError("압축 원본 목록에 빈 경로가 있습니다.")
+    normalized = value.replace("\\", "/")
+    posix = PurePosixPath(normalized)
+    windows = PureWindowsPath(value)
+    if (
+        posix.is_absolute()
+        or windows.is_absolute()
+        or windows.drive
+        or ":" in normalized
+        or any(part in {"", ".", ".."} for part in normalized.split("/"))
+    ):
+        raise AutoOptimizeError(f"압축 원본 목록에 안전하지 않은 경로가 있습니다: {value}")
+    if posix.suffix.casefold() not in {".dds", ".buf", ".ib", ".vb"}:
+        raise AutoOptimizeError(f"압축 대상 확장자가 아닙니다: {value}")
+    return posix
+
+
+def _remove_replaced_originals(
+    batch: dict,
+    mods_root: Path,
+    candidate: Path,
+    deployment: dict,
+) -> list[str]:
+    """Remove only raw payloads whose verified .zst replacement and INI rewrite were installed."""
+    installed = {
+        str(value).replace("\\", "/").casefold()
+        for value in deployment.get("installed_files", [])
+    }
+    removed: list[str] = []
+    candidate_root = candidate.resolve(strict=True)
+
+    for mod in batch.get("mods", []):
+        if mod.get("status") != "success" or not mod.get("manifest"):
+            continue
+
+        try:
+            source_mod = Path(mod["source"]).resolve(strict=True)
+            relative_mod = source_mod.relative_to(mods_root)
+        except (KeyError, OSError, ValueError) as exc:
+            raise AutoOptimizeError(
+                f"원본 모드의 상대 경로를 확인하지 못했습니다: {mod.get('source')}"
+            ) from exc
+
+        candidate_mod = candidate.joinpath(*relative_mod.parts)
+        if candidate_mod.is_symlink() or not candidate_mod.is_dir():
+            raise AutoOptimizeError(f"최적화 복사본의 모드 폴더가 없습니다: {candidate_mod}")
+        candidate_mod = candidate_mod.resolve(strict=True)
+        try:
+            candidate_mod.relative_to(candidate_root)
+        except ValueError as exc:
+            raise AutoOptimizeError(f"모드 경로가 최적화 복사본 밖으로 나갑니다: {candidate_mod}") from exc
+
+        manifest_path = Path(mod["manifest"])
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise AutoOptimizeError(f"모드 매니페스트를 읽지 못했습니다: {manifest_path}: {exc}") from exc
+
+        source_values = manifest.get("source_files_to_remove", [])
+        if not isinstance(source_values, list):
+            raise AutoOptimizeError(f"압축 원본 목록 형식이 잘못되었습니다: {manifest_path.name}")
+
+        rewritten_references: set[str] = set()
+        for ini_entry in manifest.get("ini_files", []):
+            for reference in ini_entry.get("rewritten_references", []):
+                rewritten_references.add(str(reference).replace("\\", "/").casefold())
+
+        overlay_files = {
+            str(value).replace("\\", "/").casefold()
+            for value in manifest.get("overlay_files", [])
+        }
+
+        for value in source_values:
+            raw_relative = _safe_candidate_relative(value)
+            raw_key = raw_relative.as_posix().casefold()
+            compressed_relative = PurePosixPath(raw_relative.as_posix() + ".zst")
+            compressed_key = compressed_relative.as_posix().casefold()
+            prefix = PurePosixPath(*relative_mod.parts)
+            full_label = (prefix / raw_relative).as_posix() if relative_mod.parts else raw_relative.as_posix()
+            compressed_label = (
+                (prefix / compressed_relative).as_posix()
+                if relative_mod.parts else compressed_relative.as_posix()
+            )
+
+            if compressed_key not in overlay_files or compressed_label.casefold() not in installed:
+                raise AutoOptimizeError(
+                    f"압축 파일이 최적화 복사본에 설치되지 않아 원본을 유지합니다: {compressed_label}"
+                )
+            if raw_key not in rewritten_references:
+                raise AutoOptimizeError(
+                    f"INI 변경이 확인되지 않아 원본을 유지합니다: {full_label}"
+                )
+
+            raw_path = candidate_mod.joinpath(*raw_relative.parts)
+            compressed_path = candidate_mod.joinpath(*compressed_relative.parts)
+            if raw_path.is_symlink() or compressed_path.is_symlink():
+                raise AutoOptimizeError(f"심볼릭 링크 리소스는 삭제하지 않습니다: {full_label}")
+            try:
+                resolved_raw = raw_path.resolve(strict=True)
+                resolved_compressed = compressed_path.resolve(strict=True)
+                resolved_raw.relative_to(candidate_mod)
+                resolved_compressed.relative_to(candidate_mod)
+            except (OSError, ValueError) as exc:
+                raise AutoOptimizeError(f"압축 리소스 경로를 확인하지 못했습니다: {full_label}") from exc
+
+            if not resolved_raw.is_file() or not resolved_compressed.is_file():
+                raise AutoOptimizeError(f"압축 전후 파일을 확인하지 못했습니다: {full_label}")
+            if resolved_compressed.stat().st_size >= resolved_raw.stat().st_size:
+                raise AutoOptimizeError(f"압축 파일이 원본보다 작지 않아 삭제를 중단합니다: {full_label}")
+
+            resolved_raw.unlink()
+            removed.append(full_label)
+
+    deployment["removed_original_files"] = sorted(removed)
+    deployment["removed_original_count"] = len(removed)
+    return sorted(removed)
 
 def optimize_mods_folder(
     mods_root: Path | str,
@@ -197,6 +317,30 @@ def optimize_mods_folder(
             ),
         )
 
+        # Keep the compressed replacement, not two copies of the same payload.
+        # Remove only originals with an installed .zst and a confirmed INI rewrite.
+        removed_originals = _remove_replaced_originals(batch, root, candidate, deployment)
+        batch["summary"]["original_files_removed"] = len(removed_originals)
+        batch["remove_originals_list"] = None
+        if removed_originals:
+            removed_list = output_root / "removed-originals-from-candidate.txt"
+            removed_list.write_text(
+                "아래 파일은 최적화 복사본에서 압축 파일로 대체한 뒤 제거했습니다.\n"
+                "원본 Mods 폴더의 파일은 삭제하거나 수정하지 않았습니다.\n\n"
+                + "".join(f"{item}\\n" for item in removed_originals),
+                encoding="utf-8",
+            )
+            batch["removed_originals_list"] = str(removed_list)
+        else:
+            batch["removed_originals_list"] = None
+
+        # Include raw-file removals in the deployment record.
+        Path(deployment["deployment_report"]).write_text(
+            json.dumps(deployment, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        (output_root / "remove-originals-after-testing.txt").unlink(missing_ok=True)
+
         # The finished Mods folder is now a full tree, not a delta overlay.
         # Keep the compact manifests/reports, but remove the temporary overlay.
         shutil.rmtree(overlay, ignore_errors=False)
@@ -213,10 +357,11 @@ def optimize_mods_folder(
             "XXMI optimized Mods candidate\n\n"
             "This is a complete copy of the selected original Mods folder.\n"
             "The original Mods folder was not modified.\n"
-            "All original files and relative folder paths are preserved. New .zst files\n"
-            "and rewritten INI files are added only inside this copy.\n\n"
+            "Unchanged assets and relative folder paths are preserved. Successfully compressed\n"
+            "payload originals are removed from this copy after the .zst files and INI edits\n"
+            "are verified. The original Mods folder is never modified.\n\n"
             "Use only with the matching custom XXMI runtime that supports Zstandard.\n"
-            "Test this candidate before replacing your original Mods folder.\n"
+            "Some dynamic references may not be detected; test this candidate before use.\n"
         )
         (output_root / "CANDIDATE_README.txt").write_text(readme, encoding="utf-8")
 

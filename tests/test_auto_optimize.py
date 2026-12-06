@@ -21,6 +21,7 @@ class AutoOptimizeTests(unittest.TestCase):
             original_payload = b"mesh-data-pattern-0123456789" * 12000
             (mod / "Mesh.buf").write_bytes(original_payload)
             (mod / "archive.bin").write_bytes(b"unrelated raw companion")
+            (mod / "Unreferenced.buf").write_bytes(b"unreferenced raw buffer")
             (mod / "archive.bin.zst").write_bytes(b"unrelated compressed companion")
             original_ini = (
                 "[Texture]\nfilename = textures/Face.png\n"
@@ -38,7 +39,10 @@ class AutoOptimizeTests(unittest.TestCase):
             candidate_mod = candidate / "CharacterA" / "Variant"
             self.assertTrue((candidate_mod / "Mesh.buf.zst").is_file())
             self.assertIn(b"filename = Mesh.buf.zst", (candidate_mod / "Mod.ini").read_bytes())
-            self.assertEqual((candidate_mod / "Mesh.buf").read_bytes(), original_payload)
+            self.assertFalse((candidate_mod / "Mesh.buf").exists())
+            self.assertTrue((candidate_mod / "Mesh.buf.zst").is_file())
+            self.assertTrue((candidate_mod / "Unreferenced.buf").is_file())
+            self.assertEqual(result["batch"]["summary"]["original_files_removed"], 1)
             self.assertEqual((candidate_mod / "textures" / "Face.png").read_bytes(), b"png-support-file")
             self.assertTrue((candidate_mod / "archive.bin").is_file())
             self.assertTrue((candidate_mod / "archive.bin.zst").is_file())
@@ -51,7 +55,11 @@ class AutoOptimizeTests(unittest.TestCase):
                 path.relative_to(candidate).as_posix()
                 for path in candidate.rglob("*") if path.is_file()
             }
-            self.assertEqual(original_files | {"CharacterA/Variant/Mesh.buf.zst"}, candidate_files)
+            self.assertEqual(
+                (original_files - {"CharacterA/Variant/Mesh.buf"})
+                | {"CharacterA/Variant/Mesh.buf.zst"},
+                candidate_files,
+            )
             self.assertTrue((candidate_mod / "empty-folder").is_dir())
             original_dirs = {
                 path.relative_to(mods).as_posix()
@@ -76,6 +84,9 @@ class AutoOptimizeTests(unittest.TestCase):
             backup_ini = Path(deployment["backup_directory"]) / "CharacterA" / "Variant" / "Mod.ini"
             self.assertEqual(backup_ini.read_bytes(), original_ini)
             self.assertTrue(Path(deployment["deployment_report"]).is_file())
+            self.assertEqual(deployment["removed_original_files"], ["CharacterA/Variant/Mesh.buf"])
+            removed_list = output_root / "removed-originals-from-candidate.txt"
+            self.assertIn("CharacterA/Variant/Mesh.buf", removed_list.read_text(encoding="utf-8"))
             self.assertTrue((output_root / "CANDIDATE_README.txt").is_file())
 
     def test_rejects_previously_optimized_tree_with_raw_and_zst_pair(self) -> None:

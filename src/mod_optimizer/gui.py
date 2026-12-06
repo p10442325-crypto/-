@@ -166,6 +166,7 @@ class ModOptimizerApp:
             f"선택한 폴더:\n{mods_root}\n\n"
             "• 원본 Mods 전체를 같은 폴더 구조로 복사합니다.\n"
             "• 복사본에서만 압축 파일을 만들고 INI 경로를 수정합니다.\n"
+            "• 압축 성공한 리소스의 원본 파일은 복사본에서 제거합니다.\n"
             "• 원본 파일과 원본 Mods 폴더는 수정하거나 삭제하지 않습니다.\n"
             "• 모드 하나라도 실패하면 불완전한 결과를 완성본으로 내놓지 않습니다.\n\n"
             "결과는 원본 Mods 폴더 옆에 새 폴더로 저장됩니다.\n"
@@ -270,7 +271,8 @@ class ModOptimizerApp:
             self.status_var.set("최적화된 전체 Mods 복사본 생성 완료")
             self.detail_var.set(
                 f"모드 {summary['mods_succeeded']}개 · 압축 리소스 "
-                f"{summary['compressed_files']}개 · 예상 절감 {saved} "
+                f"{summary['compressed_files']}개 · 원본 제거 "
+                f"{summary.get('original_files_removed', 0)}개 · 예상 절감 {saved} "
                 f"({summary['saved_percent']}%)"
             )
             self.output_var.set(str(result["candidate_mods"]))
@@ -280,6 +282,7 @@ class ModOptimizerApp:
                 f"최적화된 Mods 폴더:\n{result['candidate_mods']}\n\n"
                 f"처리한 모드: {summary['mods_succeeded']}개\n"
                 f"압축 리소스: {summary['compressed_files']}개\n"
+                f"최적화 복사본에서 원본 제거: {summary.get('original_files_removed', 0)}개\n"
                 f"예상 절감: {saved} ({summary['saved_percent']}%)\n\n"
                 "원본 Mods 폴더는 그대로 보존했습니다. "
                 "최적화본을 먼저 게임에서 테스트하세요.",

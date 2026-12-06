@@ -10,9 +10,9 @@ Windows tool for losslessly compressing statically referenced DDS / BUF / IB / V
 
    \`XXMI_Optimized_YYYYMMDD_HHMMSS/Mods\`
 
-The app keeps the original folder structure, file names, other assets, and empty directories. It adds compressed \`.zst\` resources and updates only the copied INI files that refer to them. The source \`Mods\` folder is not modified.
+The app keeps the original folder structure, other assets, and empty directories. It adds compressed `.zst` resources and updates only the copied INI files that refer to them. After the compressed file and INI rewrite are verified, the corresponding raw DDS / BUF / IB / VB file is removed from the **optimized copy**. The source `Mods` folder is never modified.
 
-The output folder also contains \`batch-report.json\` and per-mod manifests. \`remove-originals-after-testing.txt\` lists the original resources that have compressed replacements. Do not remove them until the candidate has passed in-game testing; some mods may use dynamic references that static INI scanning cannot detect.
+The output folder also contains `batch-report.json`, per-mod manifests, and `removed-originals-from-candidate.txt` as a record of raw files removed from the copy. Unreferenced resources and files that did not become smaller remain unchanged.
 
 ## Important
 
