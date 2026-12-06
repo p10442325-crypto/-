@@ -135,6 +135,7 @@ def run_batch(
     hash_duplicates: bool = True,
     progress_callback: Callable[[int, int, str, str], None] | None = None,
     cancel_event: Event | None = None,
+    source_parent: Path | str | None = None,
 ) -> dict:
     """Process each mod independently and write aggregate JSON/CSV reports."""
     if action not in BATCH_ACTIONS:
@@ -156,8 +157,27 @@ def run_batch(
                 f"{source} / {output_root}"
             )
 
+    layout_root = None
+    if source_parent is not None:
+        raw_layout_root = Path(source_parent).expanduser()
+        if raw_layout_root.is_symlink():
+            raise BatchError("원본 구조 기준 폴더가 심볼릭 링크일 수 없습니다.")
+        layout_root = raw_layout_root.resolve(strict=True)
+        if not layout_root.is_dir():
+            raise NotADirectoryError(f"원본 구조 기준 경로가 폴더가 아닙니다: {layout_root}")
+        for source in roots:
+            try:
+                relative = source.relative_to(layout_root)
+            except ValueError as exc:
+                raise BatchError(f"모드 폴더가 원본 구조 기준 폴더 바깥에 있습니다: {source}") from exc
+            if not relative.parts or any(part in {".", ".."} for part in relative.parts):
+                raise BatchError(f"안전하지 않은 모드 상대 경로입니다: {source}")
+
     output_root.parent.mkdir(parents=True, exist_ok=True)
     output_root.mkdir(parents=False, exist_ok=False)
+    install_tree = output_root / "Mods"
+    if action != "analyze":
+        install_tree.mkdir()
 
     totals = {
         "mods_total": len(roots), "mods_succeeded": 0, "mods_failed": 0, "mods_cancelled": 0,
@@ -167,6 +187,12 @@ def run_batch(
         "saved_percent": None, "compressed_files": 0, "raw_fallback_files": 0,
     }
     mods: list[dict] = []
+
+    def mod_output_path(source: Path, index: int) -> Path:
+        if layout_root is not None:
+            relative = source.relative_to(layout_root)
+            return install_tree / relative
+        return install_tree / _safe_output_name(source, index)
 
     for index, source in enumerate(roots, start=1):
         row = {
@@ -199,7 +225,7 @@ def run_batch(
             if action == "preview":
                 from .zstd_preview import create_zstd_preview
                 result = create_zstd_preview(
-                    report, output_root / _safe_output_name(source, index), level=level,
+                    report, mod_output_path(source, index), level=level,
                 )
                 row.update({
                     "output": result["output"], "output_bytes": result["output_bytes"],
@@ -210,7 +236,7 @@ def run_batch(
             elif action == "runtime":
                 from .runtime_package import create_runtime_candidate
                 result = create_runtime_candidate(
-                    report, output_root / _safe_output_name(source, index), level=level,
+                    report, mod_output_path(source, index), level=level,
                 )
                 row.update({
                     "output": result["output"], "output_bytes": result["output_bytes"],
@@ -249,7 +275,10 @@ def run_batch(
     payload = {
         "schema_version": 1, "action": action,
         "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
-        "output_root": str(output_root), "summary": totals, "mods": mods,
+        "output_root": str(output_root),
+        "install_tree": str(install_tree) if action != "analyze" else None,
+        "layout_root": str(layout_root) if layout_root is not None else None,
+        "summary": totals, "mods": mods,
     }
     json_path, csv_path = _write_reports(output_root, payload)
     payload["json_report"] = str(json_path)
