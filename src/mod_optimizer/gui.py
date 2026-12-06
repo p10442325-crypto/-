@@ -52,13 +52,13 @@ class ModOptimizerApp:
         auto_row.pack(fill="x", pady=(0, 8))
         self.auto_optimize_button = ttk.Button(
             auto_row,
-            text="Mods 폴더 자동 최적화 + 설치",
+            text="Mods 폴더 전체 복사 최적화",
             command=self._auto_optimize,
         )
         self.auto_optimize_button.pack(side="left")
         ttk.Label(
             auto_row,
-            text="Mods 폴더 하나만 고르면 모드 검색·압축·백업·안전 설치까지 자동 처리합니다.",
+            text="Mods 폴더 하나만 고르면 원본 구조를 그대로 복사해 최적화본을 만듭니다. 원본은 건드리지 않습니다.",
         ).pack(side="left", padx=(10, 0))
 
         path_row = ttk.Frame(outer)
@@ -162,16 +162,16 @@ class ModOptimizerApp:
         mods_root = Path(mods_text)
 
         confirmed = messagebox.askyesno(
-            "Mods 폴더 자동 최적화 + 설치",
+            "Mods 폴더 전체 복사 최적화",
             f"선택한 폴더:\n{mods_root}\n\n"
             "• 하위 폴더를 자동 탐색해 INI가 있는 모드를 모두 찾습니다.\n"
             "• 정적으로 참조되는 DDS / BUF / IB / VB 중 압축 이득이 있는 파일만 무손실 압축합니다.\n"
-            "• 변경된 INI와 새 .zst 파일만 선택한 Mods 폴더에 바로 병합합니다.\n"
-            "• Mods 전체를 교체하거나 원본 DDS / BUF / IB / VB를 삭제하지 않습니다.\n"
-            "• PNG 등 기존 미압축 참조 파일을 먼저 검사하고, 누락되면 설치하지 않습니다.\n"
-            "• 모드 하나라도 실패하거나 취소되면 일부만 설치하지 않고 전체 설치를 건너뜁니다.\n\n"
-            "결과와 백업은 선택한 Mods 폴더의 상위 폴더에 자동 저장됩니다.\n"
-            "Zstandard를 지원하는 커스텀 XXMI 런타임이 준비된 경우에만 진행하세요.\n\n"
+            "• 원본 Mods 폴더를 같은 폴더 구조와 파일명으로 통째로 복사한 뒤, 복사본에만 변경사항을 반영합니다.\n"
+            "• 원본 Mods 폴더와 원본 DDS / BUF / IB / VB는 전혀 수정하거나 삭제하지 않습니다.\n"
+            "• PNG 등 원본 보조 파일과 모든 폴더 구조를 복사본에 그대로 보존합니다.\n"
+            "• 모드 하나라도 실패하거나 취소되면 불완전한 최적화본을 만들지 않습니다.\n\n"
+            "완성된 전체 Mods 복사본과 보고서는 원본 Mods 폴더의 상위 폴더에 저장됩니다. 원본은 그대로 남습니다.\n"
+            "완성된 복사본은 Zstandard 지원 커스텀 XXMI 런타임에서만 테스트하세요.\n\n"
             "계속할까요?",
         )
         if not confirmed:
@@ -186,7 +186,7 @@ class ModOptimizerApp:
         ):
             button.configure(state="disabled")
         self.batch_cancel_button.configure(state="normal")
-        self.status_var.set("Mods 전체 검색 및 자동 최적화 시작...")
+        self.status_var.set("Mods 전체 검색 및 원본 구조 복사 시작...")
 
         def report_progress(current: int, total: int, source: str, status: str) -> None:
             self.root.after(
@@ -266,17 +266,19 @@ class ModOptimizerApp:
             f"결과 및 백업:\n{output_root}\n"
         )
 
-        if result["status"] == "installed":
+        if result["status"] == "candidate_ready":
             deployment = result["deployment"]
             message += (
-                "\n<설치 완료>\n"
-                f"Mods에 반영한 파일: {deployment['installed_count']}개\n"
-                f"기존 참조 파일 검사: {deployment['required_existing_files_checked']}개\n"
-                f"덮어쓰기 백업:\n{deployment['backup_directory']}\n\n"
-                "원본 파일은 삭제하지 않았습니다. 인게임에서 정상 로드되는지 확인한 뒤에만 "
-                "결과 폴더의 remove-originals-after-testing.txt를 참고해 원본을 정리하세요."
+                "\n<전체 Mods 복사본 생성 완료>\n"
+                f"최적화된 전체 Mods 폴더:\n{result['candidate_mods']}\n\n"
+                f"복사본에 반영한 변경 파일: {deployment['installed_count']}개\n"
+                f"복사본의 기존 참조 파일 검사: {deployment['required_existing_files_checked']}개\n"
+                f"변경 전 INI 백업:\n{deployment['backup_directory']}\n\n"
+                "선택한 원본 Mods 폴더는 전혀 수정하지 않았습니다. "
+                "먼저 이 복사본을 커스텀 런타임으로 테스트한 뒤, 정상 동작을 확인했을 때만 "
+                "기존 Mods를 백업하고 복사본으로 교체하세요."
             )
-            messagebox.showinfo("Mods 자동 최적화 완료", message)
+            messagebox.showinfo("최적화된 Mods 복사본 생성 완료", message)
         elif result["status"] == "incomplete":
             failed = [
                 f"• {item.get('name', '모드')}: {item.get('error') or item.get('status')}"
@@ -285,8 +287,8 @@ class ModOptimizerApp:
             ]
             message += (
                 "\n<안전 설치 생략>\n"
-                "하나 이상의 모드가 실패하거나 취소되어 일부 모드만 설치하지 않았습니다. "
-                "선택한 Mods 폴더는 변경하지 않았습니다.\n\n"
+                "하나 이상의 모드가 실패하거나 취소되어 완성된 Mods 복사본을 만들지 않았습니다. "
+                "선택한 원본 Mods 폴더는 변경하지 않았습니다.\n\n"
                 + "\n".join(failed[:15])
             )
             messagebox.showwarning("일부 모드 처리 실패 · 설치하지 않음", message)
