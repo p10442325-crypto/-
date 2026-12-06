@@ -20,6 +20,8 @@ class AutoOptimizeTests(unittest.TestCase):
             (mod / "empty-folder").mkdir()
             original_payload = b"mesh-data-pattern-0123456789" * 12000
             (mod / "Mesh.buf").write_bytes(original_payload)
+            (mod / "archive.bin").write_bytes(b"unrelated raw companion")
+            (mod / "archive.bin.zst").write_bytes(b"unrelated compressed companion")
             original_ini = (
                 "[Texture]\nfilename = textures/Face.png\n"
                 "[Mesh]\nfilename = Mesh.buf\n"
@@ -38,6 +40,8 @@ class AutoOptimizeTests(unittest.TestCase):
             self.assertIn(b"filename = Mesh.buf.zst", (candidate_mod / "Mod.ini").read_bytes())
             self.assertEqual((candidate_mod / "Mesh.buf").read_bytes(), original_payload)
             self.assertEqual((candidate_mod / "textures" / "Face.png").read_bytes(), b"png-support-file")
+            self.assertTrue((candidate_mod / "archive.bin").is_file())
+            self.assertTrue((candidate_mod / "archive.bin.zst").is_file())
 
             original_files = {
                 path.relative_to(mods).as_posix()
