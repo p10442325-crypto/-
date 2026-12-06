@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from threading import Event
 from pathlib import Path
+from unittest.mock import patch
 
 from mod_optimizer.batch import BatchError, discover_mod_roots, run_batch
 
@@ -84,6 +85,41 @@ class BatchTests(unittest.TestCase):
             with self.assertRaises(BatchError):
                 run_batch([mod, nested], base / "out")
 
+
+    def test_runtime_batch_preserves_tree_in_one_install_folder(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            source_parent = base / "GameMods"
+            first = self._mod(source_parent, "CharacterA" )
+            second = self._mod(source_parent / "Collection", "CharacterB")
+            output = base / "batch-output"
+
+            def fake_candidate(report, output_dir, **kwargs):
+                target = Path(output_dir)
+                target.mkdir(parents=True)
+                (target / "mod.ini").write_text("[ResourceA]\\nfilename = used.dds.zst\\n", encoding="utf-8")
+                return {
+                    "output": str(target), "output_bytes": 10, "saved_bytes": 5,
+                    "saved_percent": 50.0, "compressed_files": 1,
+                    "raw_fallback_files": 0, "unreferenced_payload_files_left_raw": 0,
+                    "runtime_limit_fallback_files": 0,
+                }
+
+            with patch("mod_optimizer.runtime_package.create_runtime_candidate", side_effect=fake_candidate):
+                result = run_batch(
+                    [first, second], output, action="runtime", source_parent=source_parent,
+                )
+
+            install_tree = output / "Mods"
+            self.assertEqual(Path(result["install_tree"]), install_tree)
+            self.assertTrue((install_tree / "CharacterA" / "mod.ini").is_file())
+            self.assertTrue((install_tree / "Collection" / "CharacterB" / "mod.ini").is_file())
+            self.assertEqual(Path(result["mods"][0]["output"]), install_tree / "CharacterA")
+            self.assertEqual(Path(result["mods"][1]["output"]), install_tree / "Collection" / "CharacterB")
+            self.assertTrue((output / "batch-report.json").is_file())
+            self.assertTrue((output / "batch-report.csv").is_file())
+            self.assertTrue((first / "used.dds").is_file())
+            self.assertFalse((first / "used.dds.zst").exists())
 
     def test_cancel_event_stops_before_next_mod_and_still_writes_report(self):
         with tempfile.TemporaryDirectory() as temp:
