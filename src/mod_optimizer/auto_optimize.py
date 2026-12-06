@@ -204,7 +204,7 @@ def optimize_mods_folder(
             source_mod = Path(mod["source"])
             relative = source_mod.relative_to(root)
             mod["output"] = str(candidate.joinpath(*relative.parts))
-        _write_batch_reports(output_root, batch)
+        _write_batch_report(output_root, batch)
 
         readme = (
             "XXMI optimized Mods candidate\n\n"
