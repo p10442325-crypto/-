@@ -66,7 +66,7 @@ class ZstdPreviewTests(unittest.TestCase):
             self.assertTrue((output / "NOT_INSTALLABLE.txt").is_file())
             self.assertFalse(manifest["installable_by_stock_3dmigoto"])
             self.assertTrue(all(item["restored_and_verified"] for item in manifest["assets"]))
-            self.assertEqual(result["output"], str(output))
+            self.assertTrue(Path(result["output"]).samefile(output))
             self.assertEqual(progress[-1][0], 4)
             self.assertEqual((source / "skin.dds").read_bytes(), raw_asset)
             self.assertEqual(mesh_entry["codec"], "zstd")
