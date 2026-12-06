@@ -88,6 +88,15 @@ The source pin is intentional: the patch script checks both the Git remote and e
 
 The XXMI Launcher implementation in `src/xxmi_launcher/core/packages/migoto_package.py` deploys the official `d3d11.dll` from its package before launch, checks the deployed library signatures, and can offer an automatic package repair when validation fails. Its `unsafe_mode` branch skips automatic re-deployment when a third-party DLL has a different signature. This behavior means the custom Zstandard DLL cannot be treated as a normal drop-in replacement in a standard Launcher profile. The optimizer does not modify the Launcher configuration or enable unsafe mode on the user's behalf.
 
+## When does the custom DLL actually need rebuilding?
+
+- **XXMI Launcher application/UI update:** does not by itself require replacing or rebuilding the custom DLL. The patched DLL is built from XXMI-Libs-Package, not from the Launcher's UI application.
+- **Game importer or configuration update:** does not automatically require a DLL rebuild. Re-test the affected importer when its runtime-loading behavior or compatibility contract changes.
+- **XXMI-Libs-Package source revision change:** review the upstream diff first. Rebase and rebuild only through the reviewed patch process when relevant loader code, APIs, ABI, dependencies, or patch anchors change; then run native and per-game regression tests.
+- **Launcher repair/reinstall or package deployment:** may put the official DLL back in place. Compare the explicitly selected DLL with the known-good SHA-256 baseline. A changed hash means the file changed, not that the new upstream source requires a rebuild. Confirm which DLL is now active before using a .zst candidate.
+
+There is no routine replace-the-DLL-after-every-XXMI-update step. Keep the last-known-good custom DLL and official DLL backup separate, and never let the optimizer replace either automatically.
+
 ## Safety and current status
 
 - This is a prototype integration patch against the shared XXMI DLL v1.4.4. The user-reported live smoke test passed for their setup, but that does not automatically cover every importer version, launcher maintenance path, resource combination, or mod.
