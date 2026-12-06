@@ -10,6 +10,7 @@ from pathlib import Path, PurePosixPath
 from typing import Callable
 
 from .analyzer import PAYLOAD_EXTENSIONS, ScanReport, analyze_directory
+from .runtime_package import MAX_RUNTIME_RESOURCE_BYTES
 
 CHUNK_SIZE = 1024 * 1024
 
@@ -112,6 +113,7 @@ def create_zstd_preview(
     metadata_bytes = 0
     compressed_files = 0
     copied_raw_files = 0
+    runtime_limit_fallback_files = 0
 
     try:
         total = len(current.files)
@@ -135,71 +137,95 @@ def create_zstd_preview(
                 is_static_ini_referenced = record.reference_status == "referenced"
                 if is_static_ini_referenced:
                     referenced_asset_input_bytes += record.size_bytes
-                compressed_relative = PurePosixPath("assets") / PurePosixPath(record.path + ".zst")
-                compressed_path = stage.joinpath(*compressed_relative.parts)
-                compressed_path.parent.mkdir(parents=True, exist_ok=True)
-
-                source_hash_before = _sha256(source_file)
-                source_stat_before = source_file.stat()
-
-                with source_file.open("rb") as source_stream:
-                    with compressed_path.open("wb") as compressed_stream:
-                        with compressor.stream_writer(compressed_stream, size=record.size_bytes, closefd=False) as writer:
-                            while chunk := source_stream.read(CHUNK_SIZE):
-                                writer.write(chunk)
-
-                source_stat_after = source_file.stat()
-                source_hash_after = _sha256(source_file)
-                if (
-                    source_stat_before.st_size != source_stat_after.st_size
-                    or source_stat_before.st_mtime_ns != source_stat_after.st_mtime_ns
-                    or source_hash_before != source_hash_after
-                ):
-                    raise ZstdPreviewError(
-                        f"압축 중 원본 파일이 변경되었습니다. 다시 분석해주세요: {record.path}"
-                    )
-
-                restored_size, restored_hash = _decompressed_digest(
-                    compressed_path, zstandard_module
-                )
-                if restored_size != record.size_bytes or restored_hash != source_hash_before:
-                    raise ZstdPreviewError(
-                        f"무손실 복원 검증에 실패했습니다: {record.path}"
-                    )
-
-                compressed_size = compressed_path.stat().st_size
-                if compressed_size < record.size_bytes:
-                    stored_path = compressed_relative.as_posix()
-                    stored_size = compressed_size
-                    storage_codec = "zstd"
-                    compressed_files += 1
-                else:
-                    compressed_path.unlink()
+                if record.size_bytes > MAX_RUNTIME_RESOURCE_BYTES:
                     raw_relative = PurePosixPath("assets") / relative
                     raw_path = stage.joinpath(*raw_relative.parts)
                     raw_path.parent.mkdir(parents=True, exist_ok=True)
+                    source_hash = _sha256(source_file)
                     shutil.copy2(source_file, raw_path)
                     stored_path = raw_relative.as_posix()
                     stored_size = raw_path.stat().st_size
-                    storage_codec = "raw"
+                    if _sha256(raw_path) != source_hash:
+                        raise ZstdPreviewError(
+                            f"원본 크기 제한 초과 파일의 복사 무결성 검증에 실패했습니다: {record.path}"
+                        )
+                    storage_codec = "raw_runtime_limit"
                     copied_raw_files += 1
+                    runtime_limit_fallback_files += 1
+                    asset_note = "커스텀 런타임의 512 MiB 한도를 초과해 압축하지 않음"
+                    restored_and_verified = False
+                else:
+                    compressed_relative = PurePosixPath("assets") / PurePosixPath(record.path + ".zst")
+                    compressed_path = stage.joinpath(*compressed_relative.parts)
+                    compressed_path.parent.mkdir(parents=True, exist_ok=True)
+
+                    source_hash_before = _sha256(source_file)
+                    source_stat_before = source_file.stat()
+
+                    with source_file.open("rb") as source_stream:
+                        with compressed_path.open("wb") as compressed_stream:
+                            with compressor.stream_writer(compressed_stream, size=record.size_bytes, closefd=False) as writer:
+                                while chunk := source_stream.read(CHUNK_SIZE):
+                                    writer.write(chunk)
+
+                    source_stat_after = source_file.stat()
+                    source_hash_after = _sha256(source_file)
+                    if (
+                        source_stat_before.st_size != source_stat_after.st_size
+                        or source_stat_before.st_mtime_ns != source_stat_after.st_mtime_ns
+                        or source_hash_before != source_hash_after
+                    ):
+                        raise ZstdPreviewError(
+                            f"압축 중 원본 파일이 변경되었습니다. 다시 분석해주세요: {record.path}"
+                        )
+
+                    restored_size, restored_hash = _decompressed_digest(
+                        compressed_path, zstandard_module
+                    )
+                    if restored_size != record.size_bytes or restored_hash != source_hash_before:
+                        raise ZstdPreviewError(
+                            f"무손실 복원 검증에 실패했습니다: {record.path}"
+                        )
+
+                    compressed_size = compressed_path.stat().st_size
+                    if compressed_size < record.size_bytes:
+                        stored_path = compressed_relative.as_posix()
+                        stored_size = compressed_size
+                        storage_codec = "zstd"
+                        compressed_files += 1
+                    else:
+                        compressed_path.unlink()
+                        raw_relative = PurePosixPath("assets") / relative
+                        raw_path = stage.joinpath(*raw_relative.parts)
+                        raw_path.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(source_file, raw_path)
+                        stored_path = raw_relative.as_posix()
+                        stored_size = raw_path.stat().st_size
+                        storage_codec = "raw"
+                        copied_raw_files += 1
+
+                    source_hash = source_hash_before
+                    asset_note = None
+                    restored_and_verified = True
 
                 asset_stored_bytes += stored_size
                 if is_static_ini_referenced:
                     referenced_asset_stored_bytes += stored_size
                     if storage_codec == "zstd":
                         referenced_asset_compressed_files += 1
-                asset_rows.append(
-                    {
-                        "source_path": relative.as_posix(),
-                        "stored_path": stored_path,
-                        "codec": storage_codec,
-                        "source_bytes": record.size_bytes,
-                        "stored_bytes": stored_size,
-                        "sha256": source_hash_before,
-                        "restored_and_verified": True,
-                    }
-                )
+                asset_row = {
+                    "source_path": relative.as_posix(),
+                    "stored_path": stored_path,
+                    "codec": storage_codec,
+                    "source_bytes": record.size_bytes,
+                    "stored_bytes": stored_size,
+                    "sha256": source_hash,
+                    "restored_and_verified": restored_and_verified,
+                }
+                if asset_note is not None:
+                    asset_row["note"] = asset_note
+                asset_rows.append(asset_row)
+
             else:
                 metadata_relative = PurePosixPath("metadata") / relative
                 metadata_path = stage.joinpath(*metadata_relative.parts)
@@ -238,6 +264,8 @@ def create_zstd_preview(
             "level": level,
             "target_runtime_family": "XXMI",
             "intended_importers": ["GIMI", "SRMI", "ZZMI"],
+            "runtime_max_resource_bytes": MAX_RUNTIME_RESOURCE_BYTES,
+            "runtime_limit_fallback_files": runtime_limit_fallback_files,
             "installable_by_stock_xxmi": False,
             "installable_by_stock_3dmigoto": False,
             "warning": (

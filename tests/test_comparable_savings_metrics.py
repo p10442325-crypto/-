@@ -3,6 +3,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 try:
     import zstandard
@@ -10,6 +11,7 @@ except ImportError:  # pragma: no cover - dependency is declared in pyproject
     zstandard = None
 
 from mod_optimizer.analyzer import analyze_directory
+from mod_optimizer import runtime_package, zstd_preview
 from mod_optimizer.runtime_package import create_runtime_candidate
 from mod_optimizer.zstd_preview import create_zstd_preview
 
@@ -26,11 +28,13 @@ class ComparableSavingsMetricsTests(unittest.TestCase):
             vertex = (b"vertex-buffer-repeated-pattern-abcdefghij" * 16384)
             index = (b"index-buffer-repeated-pattern-ABCDEFGHIJ" * 8192)
             unused = (b"unreferenced-payload-pattern-UVWXYZ" * 4096)
+            oversized = (b"oversized-runtime-resource-pattern-1234567890" * 512)
 
             (source / "Diffuse.dds").write_bytes(diffuse)
             (source / "Body.buf").write_bytes(vertex)
             (source / "Body.ib").write_bytes(index)
             (source / "Unused.vb").write_bytes(unused)
+            (source / "Oversized.vb").write_bytes(oversized)
             (source / "Mod.ini").write_text(
                 "[TextureDiffuse]\n"
                 "filename = Diffuse.dds\n"
@@ -39,13 +43,16 @@ class ComparableSavingsMetricsTests(unittest.TestCase):
                 "filename = Body.buf\n"
                 "[ResourceIndex]\n"
                 "type = Buffer\n"
-                "filename = Body.ib\n",
+                "filename = Body.ib\n"
+                "[ResourceOversized]\n"
+                "filename = Oversized.vb\n",
                 encoding="utf-8",
             )
 
             report = analyze_directory(source, hash_duplicates=False)
-            preview = create_zstd_preview(report, base / "preview", level=9)
-            runtime = create_runtime_candidate(report, base / "runtime", level=9)
+            with patch.object(runtime_package, "MAX_RUNTIME_RESOURCE_BYTES", 4096), patch.object(zstd_preview, "MAX_RUNTIME_RESOURCE_BYTES", 4096):
+                preview = create_zstd_preview(report, base / "preview", level=9)
+                runtime = create_runtime_candidate(report, base / "runtime", level=9)
 
             self.assertEqual(
                 preview["static_ini_referenced_asset_input_bytes"],
@@ -71,6 +78,12 @@ class ComparableSavingsMetricsTests(unittest.TestCase):
                 preview["static_ini_referenced_asset_input_bytes"],
             )
             self.assertEqual(runtime["unreferenced_payload_files_left_raw"], 1)
+            self.assertEqual(preview["runtime_limit_fallback_files"], 1)
+            self.assertEqual(runtime["runtime_limit_fallback_files"], 1)
+            self.assertTrue((base / "preview" / "assets" / "Oversized.vb").is_file())
+            self.assertFalse((base / "preview" / "assets" / "Oversized.vb.zst").exists())
+            self.assertTrue((base / "runtime" / "Oversized.vb").is_file())
+            self.assertFalse((base / "runtime" / "Oversized.vb.zst").exists())
 
 
 if __name__ == "__main__":
