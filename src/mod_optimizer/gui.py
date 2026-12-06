@@ -144,8 +144,8 @@ class ModOptimizerApp:
         warning = ttk.Label(
             outer,
             text=(
-                "주의: '참조 없음'은 실제 미사용을 보장하지 않습니다. 제외 기능은 새 복사본만 만들며 원본은 수정하지 않습니다. "
-                "기본 XXMI DLL은 .zst를 읽지 못합니다. 런타임 후보는 호환성 확인 전 게임에 설치하지 마세요."
+                "주의: '참조 없음'은 실제 미사용을 보장하지 않습니다. 기본 XXMI DLL은 .zst를 읽지 못하므로 "
+                "Mods 자동 최적화는 Zstandard 커스텀 XXMI 런타임을 적용한 경우에만 사용하세요. 원본 리소스는 자동 삭제하지 않습니다."
             ),
             foreground="#9a5b00",
             wraplength=1100,
