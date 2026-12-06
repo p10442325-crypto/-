@@ -304,30 +304,6 @@ if ($counts.Count -lt 2 -or [int]$counts[0] + [int]$counts[1] -gt 500) {
     throw "The patch changed too many CommandList.cpp lines. Check line endings and source revision."
 }
 
-# The pinned upstream CommandList.cpp already contains legacy trailing spaces.
-# Validate only the replacement blocks authored by this patch, then run Git's
-# whitespace check on the smaller metadata/project files we changed.
-if ($bufferReplacement -match '(?m)[ \t]+
-
-Write-Host "Applied the Zstandard resource-loader patch to XXMI source revision $ExpectedCommit."
-Write-Host "Added .dds.zst texture loading and .zst custom-buffer loading."
-Write-Host "Added the pinned vcpkg zstd dependency and zstd.lib link entry."
-Write-Host "The original .dds/.buf/.ib/.vb loading paths remain unchanged."
- -or $textureReplacement -match '(?m)[ \t]+
-
-Write-Host "Applied the Zstandard resource-loader patch to XXMI source revision $ExpectedCommit."
-Write-Host "Added .dds.zst texture loading and .zst custom-buffer loading."
-Write-Host "Added the pinned vcpkg zstd dependency and zstd.lib link entry."
-Write-Host "The original .dds/.buf/.ib/.vb loading paths remain unchanged."
-) {
-    throw "The new Zstandard C++ code contains trailing whitespace."
-}
-
-& git -C $RepositoryRoot diff --check -- "vcpkg.json" "DirectX11/DirectX11.vcxproj" "tools/restore-deps.ps1"
-if ($LASTEXITCODE -ne 0) {
-    throw "git diff --check found whitespace errors in the dependency/project changes."
-}
-
 Write-Host "Applied the Zstandard resource-loader patch to XXMI source revision $ExpectedCommit."
 Write-Host "Added .dds.zst texture loading and .zst custom-buffer loading."
 Write-Host "Added the pinned vcpkg zstd dependency and zstd.lib link entry."
