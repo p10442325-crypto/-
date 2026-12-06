@@ -176,6 +176,32 @@ class RuntimePackageTests(unittest.TestCase):
                 (output / relative).stat().st_size for relative in expected_overlay_files
             ))
 
+    def test_overlay_manifest_lists_unchanged_referenced_png_for_install_preflight(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            source = base / "sample_mod"
+            textures = source / "textures"
+            textures.mkdir(parents=True)
+            (textures / "Face.png").write_bytes(b"png-support-file")
+            payload = b"mesh-data-pattern-0123456789" * 12000
+            (source / "Mesh.buf").write_bytes(payload)
+            (source / "Mod.ini").write_text(
+                "[Texture]\\nfilename = textures/Face.png\\n"
+                "[Mesh]\\nfilename = Mesh.buf\\n",
+                encoding="utf-8",
+            )
+
+            report = analyze_directory(source, hash_duplicates=False)
+            output = base / "overlay"
+            result = create_runtime_candidate(report, output, level=5, overlay_only=True)
+
+            self.assertTrue((output / "Mesh.buf.zst").is_file())
+            self.assertFalse((output / "textures" / "Face.png").exists())
+            self.assertEqual(
+                result["manifest"]["required_existing_files"],
+                ["textures/Face.png"],
+            )
+
     def test_keeps_assets_above_runtime_restore_limit_raw(self):
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp)
