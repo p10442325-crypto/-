@@ -353,6 +353,8 @@ def run_batch(
             progress_callback(index, len(roots), str(source), row["status"])
 
     if action == "runtime":
+        assert install_tree is not None
+        install_tree.mkdir(parents=True, exist_ok=True)
         totals["saved_percent"] = _percent(totals["saved_bytes"], totals["compressed_input_bytes"])
         remove_list = output_root / "remove-originals-after-testing.txt"
         remove_list.write_text(
