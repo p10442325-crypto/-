@@ -7,6 +7,11 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from .auto_optimize import optimize_mods_folder
+from .nahida_viewer import (
+    NahidaViewerError,
+    find_nahida_desktop_executable,
+    launch_model_viewer,
+)
 
 
 def _format_size(size: int) -> str:
@@ -66,6 +71,13 @@ class ModOptimizerApp:
         )
         self.start_button.pack(side="left")
 
+        self.viewer_button = ttk.Button(
+            controls,
+            text="Nahida 모델 뷰어 열기",
+            command=self._open_model_viewer,
+        )
+        self.viewer_button.pack(side="left", padx=(8, 0))
+
         self.cancel_button = ttk.Button(
             controls,
             text="현재 모드 후 중지",
@@ -115,6 +127,30 @@ class ModOptimizerApp:
             foreground="#9a5b00",
             wraplength=660,
         ).pack(anchor="w", side="bottom", pady=(16, 10))
+
+    def _open_model_viewer(self) -> None:
+        selected = filedialog.askdirectory(title="모델 뷰어에서 열 원본 모드 폴더 선택")
+        if not selected:
+            return
+
+        executable = find_nahida_desktop_executable()
+        if executable is None:
+            selected_executable = filedialog.askopenfilename(
+                title="Nahida Desktop 실행 파일 선택",
+                filetypes=[("Nahida Desktop", "nahida-desktop.exe"), ("실행 파일", "*.exe")],
+            )
+            if not selected_executable:
+                return
+            executable = Path(selected_executable)
+
+        try:
+            launch_model_viewer(Path(selected), executable=executable)
+        except NahidaViewerError as exc:
+            messagebox.showerror("모델 뷰어 열기 실패", str(exc))
+            return
+
+        self.status_var.set("Nahida Desktop 모델 뷰어 열기 요청 완료")
+        self.detail_var.set(str(Path(selected).resolve()))
 
     def _start(self) -> None:
         if self._busy:

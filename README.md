@@ -45,3 +45,9 @@ py -3.11 -m unittest discover -s tests -v
 \`\`\`
 
 The Windows standalone EXE and custom runtime DLL are built by the GitHub Actions workflows in \`.github/workflows/\`.
+
+## Nahida Model Viewer
+
+The GUI includes a `Nahida 모델 뷰어 열기` button. Select one **original, uncompressed mod folder** (the folder containing that mod's INI files); the app forwards it to Nahida Desktop using its `--model-viewer` launch option. If the standard per-user installation is not found, select `nahida-desktop.exe` manually.
+
+Do not select the optimizer's compressed candidate when its INI files point to `.zst` resources. The launcher detects those references and asks you to use the original mod folder instead. Nahida Desktop is a separate application and must be installed: [GitHub Releases](https://github.com/myparsleycat/nahida-desktop/releases) · [Model Viewer guide](https://desktop.nahida.live/features/mod-manager/model-viewer).
