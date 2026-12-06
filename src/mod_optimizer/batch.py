@@ -4,6 +4,7 @@ import json
 import os
 import re
 import shutil
+import traceback
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 from threading import Event
@@ -277,6 +278,7 @@ def run_batch(
         except Exception as exc:
             row["status"] = "failed"
             row["error"] = f"{type(exc).__name__}: {exc}"
+            row["traceback"] = traceback.format_exc()
             summary["mods_failed"] += 1
 
         if progress_callback:
