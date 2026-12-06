@@ -17,6 +17,7 @@ class AutoOptimizeTests(unittest.TestCase):
             textures = mod / "textures"
             textures.mkdir(parents=True)
             (textures / "Face.png").write_bytes(b"png-support-file")
+            (mod / "empty-folder").mkdir()
             original_payload = b"mesh-data-pattern-0123456789" * 12000
             (mod / "Mesh.buf").write_bytes(original_payload)
             original_ini = (
@@ -47,6 +48,16 @@ class AutoOptimizeTests(unittest.TestCase):
                 for path in candidate.rglob("*") if path.is_file()
             }
             self.assertEqual(original_files | {"CharacterA/Variant/Mesh.buf.zst"}, candidate_files)
+            self.assertTrue((candidate_mod / "empty-folder").is_dir())
+            original_dirs = {
+                path.relative_to(mods).as_posix()
+                for path in mods.rglob("*") if path.is_dir() and not path.is_symlink()
+            }
+            candidate_dirs = {
+                path.relative_to(candidate).as_posix()
+                for path in candidate.rglob("*") if path.is_dir() and not path.is_symlink()
+            }
+            self.assertEqual(original_dirs, candidate_dirs)
             self.assertEqual((mod / "Mod.ini").read_bytes(), original_ini)
             self.assertEqual((mod / "Mesh.buf").read_bytes(), original_payload)
             self.assertFalse((mod / "Mesh.buf.zst").exists())
