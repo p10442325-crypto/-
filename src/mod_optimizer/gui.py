@@ -35,8 +35,8 @@ class ModOptimizerApp:
         description = ttk.Label(
             outer,
             text=(
-                "INI 참조와 파일 용량을 분석합니다. 미참조 후보는 별도 복사본에서 제외할 수 있고, "
-                "리소스 파일은 무손실 Zstandard 압축으로 크기를 시험 측정할 수 있습니다."
+                "INI 참조와 파일 용량을 분석하고, 원본은 그대로 둔 채 무손실 압축 결과와 "
+                "커스텀 XXMI 런타임용 후보 폴더를 별도로 만들 수 있습니다."
             ),
             wraplength=1100,
         )
@@ -63,6 +63,12 @@ class ModOptimizerApp:
             command=self._zstd_preview,
         )
         self.zstd_button.pack(side="left", padx=(8, 0))
+        self.runtime_button = ttk.Button(
+            action_row,
+            text="커스텀 XXMI 런타임 후보 만들기",
+            command=self._runtime_candidate,
+        )
+        self.runtime_button.pack(side="left", padx=(8, 0))
 
         summary = ttk.Label(outer, textvariable=self.summary_var, wraplength=1100)
         summary.pack(anchor="w", pady=(0, 8))
@@ -109,7 +115,8 @@ class ModOptimizerApp:
             text=(
                 "주의: '참조 없음'은 런타임 미사용을 보장하지 않습니다. 제외 기능은 새 복사본만 만들며 "
                 "원본은 수정하지 않습니다. Zstandard 출력도 실험용 자산 패키지이며, 기본 3DMigoto는 "
-                ".zst 파일을 읽지 못합니다."
+                ".zst 파일을 읽지 못합니다. 새 런타임 후보 폴더도 전용 DLL 패치가 준비되기 전에는 "
+                "게임에 설치하면 안 됩니다."
             ),
             foreground="#9a5b00",
             wraplength=1100,
@@ -336,6 +343,95 @@ class ModOptimizerApp:
             f"원본 그대로 보관한 리소스: {result['raw_asset_files']}개\n\n"
             "압축 파일은 전부 SHA-256으로 원본과 동일하게 복원되는지 확인했습니다. "
             "다만 이 패키지는 일반 3DMigoto에서 바로 사용할 수 없으며, 원본 모드는 변경하지 않았습니다.",
+        )
+
+    def _runtime_candidate(self) -> None:
+        if self._busy:
+            return
+        if self.report is None:
+            messagebox.showinfo("분석 필요", "먼저 모드 폴더를 분석해주세요.")
+            return
+
+        parent = filedialog.askdirectory(
+            title="커스텀 런타임 후보 폴더를 저장할 위치 선택 (원본 모드 폴더 바깥)"
+        )
+        if not parent:
+            return
+
+        report_snapshot = self.report
+        source = Path(report_snapshot.root)
+        output = Path(parent) / f"{source.name}_runtime_candidate"
+        suffix = 2
+        while output.exists():
+            output = Path(parent) / f"{source.name}_runtime_candidate_{suffix}"
+            suffix += 1
+
+        confirmed = messagebox.askyesno(
+            "커스텀 런타임 후보 생성",
+            "INI에서 정적으로 참조되는 DDS / BUF / IB / VB 파일만 Zstandard로 압축합니다.\n\n"
+            "압축이 실제로 작아지고 SHA-256 복원 검증을 통과한 파일만 .zst로 저장하며, "
+            "해당 파일을 가리키는 INI 경로에만 .zst가 추가됩니다.\n\n"
+            "미참조 파일은 안전을 위해 원본 상태로 둡니다.\n\n"
+            "중요: 이 폴더는 아직 일반 XXMI/3DMigoto에서 작동하지 않습니다. "
+            "전용 런타임 DLL 패치가 별도로 필요합니다. 원본은 수정하지 않습니다.\n\n계속할까요?",
+        )
+        if not confirmed:
+            return
+
+        self._busy = True
+        self.clean_button.configure(state="disabled")
+        self.zstd_button.configure(state="disabled")
+        self.runtime_button.configure(state="disabled")
+        self.status_var.set("커스텀 런타임 후보 생성 중... 원본 파일은 변경하지 않습니다.")
+
+        def report_progress(current: int, total: int, name: str) -> None:
+            self.root.after(
+                0,
+                lambda: self.status_var.set(f"런타임 후보 생성 중 {current}/{total}: {name}"),
+            )
+
+        def worker() -> None:
+            try:
+                from .runtime_package import create_runtime_candidate
+                result = create_runtime_candidate(
+                    report_snapshot,
+                    output,
+                    level=19,
+                    progress_callback=report_progress,
+                )
+            except Exception as exc:
+                self.root.after(0, lambda error=exc: self._runtime_finished(error=error))
+            else:
+                self.root.after(0, lambda data=result: self._runtime_finished(result=data))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _runtime_finished(self, result: dict | None = None, error: Exception | None = None) -> None:
+        self._busy = False
+        self.clean_button.configure(state="normal")
+        self.zstd_button.configure(state="normal")
+        self.runtime_button.configure(state="normal")
+        if error is not None:
+            self.status_var.set("커스텀 런타임 후보 생성 실패")
+            messagebox.showerror("커스텀 런타임 후보 생성 실패", str(error))
+            return
+
+        assert result is not None
+        self.status_var.set(
+            f"런타임 후보 생성 완료 · 절감 {_format_size(result['saved_bytes'])} "
+            f"({result['saved_percent']}%)"
+        )
+        messagebox.showinfo(
+            "커스텀 런타임 후보 생성 완료",
+            f"결과 폴더:\n{result['output']}\n\n"
+            f"원본 크기: {_format_size(result['original_bytes'])}\n"
+            f"후보 폴더 크기: {_format_size(result['output_bytes'])}\n"
+            f"절감 크기: {_format_size(result['saved_bytes'])} ({result['saved_percent']}%)\n\n"
+            f"압축 파일: {result['compressed_files']}개\n"
+            f"원본 유지: {result['raw_fallback_files'] + result['unreferenced_payload_files_left_raw']}개\n\n"
+            "INI는 압축에 성공한 파일만 .zst 경로로 바뀌었습니다. "
+            "원본 모드는 그대로 유지됩니다.\n\n"
+            "중요: 전용 XXMI/3DMigoto DLL 패치가 준비되기 전까지 이 폴더는 게임에서 작동하지 않습니다.",
         )
 
     def _save_json(self) -> None:

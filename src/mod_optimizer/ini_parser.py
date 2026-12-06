@@ -6,14 +6,23 @@ from pathlib import Path, PureWindowsPath
 _COMMENT_RE = re.compile(r"\s[;#].*$")
 
 
-def _decode_ini(path: Path) -> str:
-    data = path.read_bytes()
-    for encoding in ("utf-8-sig", "utf-16", "cp932", "cp1252", "latin-1"):
+def _decode_ini_with_encoding(data: bytes) -> tuple[str, str]:
+    """Decode common Windows/3DMigoto INI encodings and remember how to write them back."""
+    if data.startswith(b"\xef\xbb\xbf"):
+        return data.decode("utf-8-sig"), "utf-8-sig"
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return data.decode("utf-16"), "utf-16"
+
+    for encoding in ("utf-8", "cp932", "cp1252", "latin-1"):
         try:
-            return data.decode(encoding)
+            return data.decode(encoding), encoding
         except UnicodeDecodeError:
             continue
-    return data.decode("utf-8", errors="replace")
+    return data.decode("utf-8", errors="replace"), "utf-8"
+
+
+def _decode_ini(path: Path) -> str:
+    return _decode_ini_with_encoding(path.read_bytes())[0]
 
 
 def _clean_filename_value(value: str) -> str:
@@ -94,6 +103,75 @@ def resolve_ini_filename(ini_path: Path, value: str, root: Path) -> Path | None:
         return resolved
     except (OSError, RuntimeError):
         return None
+
+
+def rewrite_ini_file_for_zstd(
+    source_ini: Path,
+    destination_ini: Path,
+    root: Path,
+    compressed_relative_paths: set[str],
+) -> list[str]:
+    """Rewrite only static filename references whose assets were actually compressed.
+
+    The original INI encoding, BOM, line endings, path spelling, quotes and comments
+    are preserved. Compressed paths receive a trailing '.zst' extension.
+    """
+    try:
+        raw = source_ini.read_bytes()
+        text, encoding = _decode_ini_with_encoding(raw)
+    except OSError as exc:
+        raise OSError(f"INI 읽기 실패: {source_ini}: {exc}") from exc
+
+    compressed = {item.casefold() for item in compressed_relative_paths}
+    changed: list[str] = []
+    output_lines: list[str] = []
+
+    for line in text.splitlines(keepends=True):
+        line_ending = ""
+        body = line
+        if body.endswith("\r\n"):
+            body, line_ending = body[:-2], "\r\n"
+        elif body.endswith("\n") or body.endswith("\r"):
+            body, line_ending = body[:-1], body[-1:]
+
+        stripped = body.strip()
+        if not stripped or stripped.startswith((";", "#")) or "=" not in body:
+            output_lines.append(line)
+            continue
+
+        key, value = body.split("=", 1)
+        if key.strip().casefold() != "filename":
+            output_lines.append(line)
+            continue
+
+        filename_value = _clean_filename_value(value)
+        resolved = resolve_ini_filename(source_ini, value, root)
+        if not filename_value or resolved is None:
+            output_lines.append(line)
+            continue
+
+        relative = resolved.relative_to(root.resolve()).as_posix()
+        if relative.casefold() not in compressed:
+            output_lines.append(line)
+            continue
+
+        position = value.find(filename_value)
+        if position < 0:
+            output_lines.append(line)
+            continue
+
+        rewritten_value = (
+            value[:position]
+            + filename_value
+            + ".zst"
+            + value[position + len(filename_value):]
+        )
+        output_lines.append(key + "=" + rewritten_value + line_ending)
+        changed.append(relative)
+
+    destination_ini.parent.mkdir(parents=True, exist_ok=True)
+    destination_ini.write_bytes("".join(output_lines).encode(encoding))
+    return changed
 
 
 def parse_ini_filenames(ini_path: Path, root: Path) -> tuple[set[str], list[str]]:

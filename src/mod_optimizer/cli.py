@@ -18,36 +18,44 @@ def _format_size(size: int) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="mod-optimizer",
-        description="3DMigoto/GIMI 모드 폴더를 안전하게 분석합니다.",
+        description="3DMigoto/GIMI 모드 폴더를 안전하게 분석하고 압축 후보를 만듭니다.",
     )
     parser.add_argument("folder", nargs="?", type=Path, help="분석할 모드 폴더")
-    parser.add_argument("--json", dest="json_path", type=Path, help="JSON 보고서 저장 경로")
+    parser.add_argument("--json", dest="json_path", type=Path, help="JSON 분석 보고서 저장 경로")
     parser.add_argument("--no-hash", action="store_true", help="중복 파일 해시 검사를 건너뜀")
-    parser.add_argument(
+
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument(
         "--zstd-preview",
         action="store_true",
-        help="DDS/BUF/IB/VB를 Zstandard로 무손실 압축한 비설치용 미리보기 패키지 생성",
+        help="리소스 압축률만 측정하는 비설치용 패키지 생성",
     )
-    parser.add_argument("--output", type=Path, help="Zstandard 미리보기 폴더 경로")
+    modes.add_argument(
+        "--runtime-candidate",
+        action="store_true",
+        help="INI 경로까지 바꾼 커스텀 XXMI 런타임용 후보 폴더 생성",
+    )
+    parser.add_argument("--output", type=Path, help="출력 폴더 경로 (두 압축 모드 중 하나와 함께 사용)")
     parser.add_argument("--zstd-level", type=int, default=19, help="Zstandard 압축 레벨 (1~22, 기본값 19)")
     args = parser.parse_args()
 
+    compress_mode = args.zstd_preview or args.runtime_candidate
     if args.folder is None:
-        if args.zstd_preview or args.output:
-            parser.error("--zstd-preview 사용 시 모드 폴더 경로도 지정해야 합니다.")
+        if compress_mode or args.output:
+            parser.error("압축 옵션을 사용할 때는 모드 폴더 경로도 지정해야 합니다.")
         from .gui import run_gui
         run_gui()
         return
 
-    if args.zstd_preview and args.output is None:
-        parser.error("--zstd-preview에는 --output이 필요합니다.")
-    if not args.zstd_preview and args.output is not None:
-        parser.error("--output은 --zstd-preview와 함께 사용해야 합니다.")
+    if compress_mode and args.output is None:
+        parser.error("--zstd-preview 또는 --runtime-candidate에는 --output이 필요합니다.")
+    if not compress_mode and args.output is not None:
+        parser.error("--output은 압축 모드와 함께 사용해야 합니다.")
 
     try:
         report = analyze_directory(
             args.folder,
-            hash_duplicates=not args.no_hash and not args.zstd_preview,
+            hash_duplicates=not args.no_hash and not compress_mode,
         )
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
@@ -56,23 +64,39 @@ def main() -> None:
     if args.zstd_preview:
         from .zstd_preview import create_zstd_preview
         try:
-            result = create_zstd_preview(
-                report,
-                args.output,
-                level=args.zstd_level,
-            )
+            result = create_zstd_preview(report, args.output, level=args.zstd_level)
         except Exception as exc:
             parser.error(f"Zstandard 미리보기 생성 실패: {exc}")
             return
 
-        print("Zstandard 무손실 미리보기 생성 완료 (일반 3DMigoto 설치용 파일이 아닙니다)")
+        print("Zstandard 무손실 압축률 미리보기 생성 완료")
+        print("이 출력은 기본 3DMigoto에서 사용할 수 없는 실험용 패키지입니다.")
         print(f"출력 폴더: {result['output']}")
         print(f"원본 크기: {_format_size(result['original_bytes'])}")
         print(f"미리보기 크기: {_format_size(result['output_bytes'])}")
         print(f"절감 크기: {_format_size(result['saved_bytes'])} ({result['saved_percent']}%)")
-        print(f"Zstandard 압축 파일: {result['compressed_asset_files']}개")
-        print(f"원본 그대로 저장한 파일: {result['raw_asset_files']}개")
+        print(f"압축 파일: {result['compressed_asset_files']}개 / 원본 보관: {result['raw_asset_files']}개")
         print("모든 압축 파일의 SHA-256 복원 검증을 통과했습니다. 원본 파일은 변경하지 않았습니다.")
+        return
+
+    if args.runtime_candidate:
+        from .runtime_package import create_runtime_candidate
+        try:
+            result = create_runtime_candidate(report, args.output, level=args.zstd_level)
+        except Exception as exc:
+            parser.error(f"커스텀 런타임 후보 생성 실패: {exc}")
+            return
+
+        print("커스텀 XXMI 런타임 후보 폴더 생성 완료")
+        print("주의: 전용 런타임 DLL 패치가 없으면 게임에서 작동하지 않습니다.")
+        print(f"출력 폴더: {result['output']}")
+        print(f"원본 크기: {_format_size(result['original_bytes'])}")
+        print(f"후보 폴더 크기: {_format_size(result['output_bytes'])}")
+        print(f"절감 크기: {_format_size(result['saved_bytes'])} ({result['saved_percent']}%)")
+        print(f"압축 파일: {result['compressed_files']}개")
+        print(f"압축 이득이 없어 원본으로 둔 파일: {result['raw_fallback_files']}개")
+        print(f"미참조 상태라 원본으로 둔 파일: {result['unreferenced_payload_files_left_raw']}개")
+        print("원본 모드와 INI는 변경하지 않았고, 압축 데이터 복원 SHA-256 검증을 통과했습니다.")
         return
 
     print(f"폴더: {report.root}")

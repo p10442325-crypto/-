@@ -1,21 +1,24 @@
 # 3DMigoto Mod Optimizer
 
-3DMigoto / GIMI 모드 폴더를 안전하게 분석하고, 실제 리소스 데이터의 **무손실 압축률을 시험하는 Windows 도구**입니다.
+3DMigoto / GIMI 모드 폴더를 안전하게 분석하고, 게임 모드의 실제 리소스 파일을 **무손실 Zstandard로 더 작게 저장하는 방법을 시험하는 Windows 도구**입니다.
 
-현재 버전은 원본 파일을 수정하지 않는 분석·미리보기 단계입니다. 압축 출력은 일반 3DMigoto에서 직접 사용할 수 없으며, 게임에 설치 가능한 압축 모드를 만들려면 별도의 런타임 통합이 필요합니다.
+현재 도구에는 분석기, 무손실 압축 미리보기, INI 경로까지 변경하는 커스텀 런타임 후보 패키저가 들어 있습니다. 다만 압축 리소스를 실제 게임에서 읽는 XXMI DLL 패치는 아직 빌드되지 않았습니다.
 
-## 현재 기능 (v0.3.0-alpha2)
+## 현재 기능 (v0.4.0-alpha1)
 
 - 모드 폴더 재귀 스캔
 - INI의 정적 filename 참조 분석
 - DDS / BUF / IB / VB 및 기타 확장자별 용량 집계
-- DDS 헤더에서 해상도, 밉맵 수, DXGI / FourCC 포맷 확인
+- DDS 해상도, 밉맵 수, DXGI / FourCC 포맷 확인
 - SHA-256 기반 완전 중복 파일 확인
 - Tkinter GUI, CLI, JSON 분석 보고서
-- 사용자가 선택한 미참조 후보를 제외한 별도 복사본 생성 (원본 보존)
-- DDS / BUF / IB / VB를 Zstandard로 무손실 압축하는 별도 미리보기 패키지 생성
-- 압축 출력의 SHA-256 복원 검증
-- 압축이 원본보다 커지는 파일은 원본 바이트 그대로 저장
+- 선택한 미참조 후보를 제외한 별도 복사본 생성 (원본 보존)
+- DDS / BUF / IB / VB의 Zstandard 무손실 압축 미리보기
+- 원본 바이트와 SHA-256 복원 검증
+- 커스텀 XXMI 런타임용 폴더 후보 생성
+- 압축 이득이 있는 정적 INI 참조 리소스만 .zst로 저장
+- 압축한 파일을 가리키는 INI filename 경로만 자동으로 .zst를 추가
+- 압축 이득이 없거나 정적 참조가 확인되지 않은 리소스는 원본 그대로 유지
 - Windows PyInstaller 빌드 스크립트 및 GitHub Actions workflow
 
 ## 설치 및 실행
@@ -31,11 +34,35 @@ py -3.11 -m mod_optimizer
 
 1. **폴더 선택**으로 모드 폴더를 지정합니다.
 2. **분석**을 눌러 INI 참조와 리소스 정보를 확인합니다.
-3. "참조 없음(확인)" 후보를 선택하면 별도 복사본에서만 제외할 수 있습니다.
-4. **Zstandard 무손실 압축 미리보기**를 누르면 원본 폴더 바깥에 압축 결과를 만듭니다.
-5. 결과 폴더의 manifest.json에서 파일별 원본 크기, 저장 크기, SHA-256을 확인할 수 있습니다.
+3. "참조 없음(확인)" 후보를 선택하면 원본을 건드리지 않고 별도 복사본에서 제외할 수 있습니다.
+4. **Zstandard 무손실 압축 미리보기**는 리소스 압축률만 측정하는 별도 폴더를 만듭니다.
+5. **커스텀 XXMI 런타임 후보 만들기**는 INI 경로까지 .zst 파일에 맞게 변경한 모드 형태의 후보 폴더를 만듭니다.
 
 모든 출력은 원본 모드 폴더 바깥의 새 폴더에 생성됩니다.
+
+## 커스텀 XXMI 런타임 후보 만들기
+
+GUI 버튼을 누르거나 명령줄에서 실행합니다.
+
+~~~powershell
+py -3.11 -m mod_optimizer "D:\Mods\MyMod" --runtime-candidate --output "D:\Temp\MyMod_runtime_candidate" --zstd-level 19
+~~~
+
+이 모드는 다음과 같이 동작합니다.
+
+- INI에서 정적으로 참조되는 DDS / BUF / IB / VB만 압축 대상으로 삼습니다.
+- Zstandard로 압축한 파일이 원본보다 작을 때만 .zst 파일로 저장합니다.
+- 압축한 파일은 다시 복원하고 원본 SHA-256과 바이트 단위로 비교합니다.
+- 복원 검증을 통과한 파일만 해당 INI filename 경로에 .zst를 추가합니다.
+- 압축해도 작아지지 않는 파일은 원본 이름과 바이트를 그대로 복사합니다.
+- 정적 INI 참조가 확인되지 않는 파일도 안전을 위해 원본 상태로 둡니다.
+- 원본 모드와 INI는 수정하지 않습니다.
+
+결과 폴더에는 runtime-manifest.json과 REQUIRES_CUSTOM_XXMI_RUNTIME.txt가 생성됩니다.
+
+<badge color="warning">아직 게임에 설치하면 안 됩니다</badge>
+
+현재 기본 XXMI / 3DMigoto DLL은 .zst 리소스를 읽지 못합니다. 이 후보 폴더는 전용 DLL 패치가 완성되기 전까지 설치용 모드가 아닙니다. 이 버튼은 패키지 구조를 검증하고 파일 크기 절감 효과를 측정하기 위한 단계입니다.
 
 ## Zstandard 무손실 압축 미리보기
 
@@ -45,30 +72,31 @@ GUI 또는 명령줄에서 실행할 수 있습니다.
 py -3.11 -m mod_optimizer "D:\Mods\MyMod" --zstd-preview --output "D:\Temp\MyMod_zstd_preview" --zstd-level 19
 ~~~
 
-처리 방식:
+이 출력은 리소스가 Zstandard로 얼마나 줄어드는지만 측정합니다. INI는 원래 경로를 그대로 유지하며, 결과 폴더는 기본 3DMigoto에서 쓸 수 없습니다.
 
-- DDS / BUF / IB / VB 파일을 Zstandard로 압축합니다.
-- 압축 결과를 다시 스트림으로 풀어 원본 SHA-256과 바이트 수가 일치하는지 검증합니다.
-- 압축 파일이 원본보다 작을 때만 .zst로 저장합니다.
-- 압축 파일이 더 크거나 이득이 없으면 원본 바이트를 그대로 복사합니다.
-- INI, JSON, 미리보기 이미지 등 나머지 파일은 metadata/ 아래에 원본 그대로 복사합니다.
-- 원본 폴더는 변경하지 않습니다.
+## 샘플 모드 측정
 
-압축 결과는 assets/, 원본 설정·메타데이터는 metadata/ 아래에 놓이며, manifest.json이 원본 경로와 저장 경로를 연결합니다.
+업로드된 HuohuoCafeOuting ~ Aotanist 모드의 DDS/BUF/IB 데이터 60,453,700바이트를 시스템 Zstandard 1.5.7, 레벨 19로 별도 측정했을 때 9,037,145바이트로 줄었습니다. 리소스 데이터만 기준으로 약 85% 감소한 실험값입니다. INI/JPG/JSON 등 기타 파일과 manifest가 추가되므로 최종 폴더의 절감률은 이 수치와 다릅니다. 이 결과는 실제 게임 로더에서 측정한 것이 아니라 독립적인 압축 및 복원 실험입니다.
 
-**중요:** 이 폴더는 압축률 측정용 자산 패키지이며 설치 가능한 모드가 아닙니다. 기본 3DMigoto는 .zst 파일을 직접 읽지 않습니다. 런타임 로더가 구현되기 전에는 이 결과 폴더를 게임 모드 폴더에 넣지 마세요.
+## XXMI 런타임 연동 상태
+
+현재 확인한 XXMI 소스에서는 다음 위치가 리소스 로딩과 직접 연결됩니다.
+
+- CommandList.cpp의 CustomResource::LoadBufferFromFile()
+- CommandList.cpp의 CustomResource::LoadFromFile()
+- DirectXTK의 CreateDDSTextureFromMemoryEx()
+
+따라서 전용 런타임은 .buf.zst / .ib.zst를 메모리에서 풀어 기존 버퍼 생성 경로에 전달하고, .dds.zst는 메모리에서 원래 DDS 바이트로 복원한 뒤 DirectXTK 메모리 로더에 전달하도록 설계합니다.
+
+현재 XXMI DLL C++ 패치, 빌드, 실제 게임 테스트는 아직 완료되지 않았습니다. 자세한 변경 지점은 [docs/XXMI_RUNTIME_INTEGRATION.md](docs/XXMI_RUNTIME_INTEGRATION.md)를 참고하세요.
+
+참고한 upstream: https://github.com/Weroxig/XXMI-Libs-Package (기준 커밋은 연동 설계 문서에 기록되어 있습니다). upstream 코드는 GPL-3.0이므로 수정 DLL을 배포할 때 해당 라이선스 조건을 따라야 합니다.
 
 ## 미참조 후보 복사본
 
-GUI는 모드 폴더 안의 INI에서 정적 filename 참조를 찾지 못한 DDS/BUF/IB/VB 파일을 후보로 표시합니다. 이는 런타임에서 사용되지 않는다는 보장이 아닙니다. 동적 참조, 다른 INI, 외부 스크립트 또는 다른 로더에서 접근할 수 있습니다.
+GUI는 모드 폴더 안의 INI에서 정적 filename 참조를 찾지 못한 DDS/BUF/IB/VB 파일을 후보로 표시합니다. 이것은 런타임에서 사용되지 않는다는 보장이 아닙니다. 동적 참조, 다른 INI, 외부 스크립트 또는 다른 로더에서 접근할 수 있습니다.
 
-후보를 선택해 복사본을 만들더라도 원본을 수정하거나 삭제하지 않습니다. 분석 후 파일 목록이나 참조가 바뀌면 복사 작업을 거부합니다. 별도 복사본은 게임에서 직접 확인하세요.
-
-## 압축률 측정 참고
-
-업로드된 HuohuoCafeOuting ~ Aotanist.zip의 리소스 파일(DDS/BUF/IB) 60,453,700바이트를 시스템 Zstandard 1.5.7, 레벨 19로 독립 측정한 결과 9,037,145바이트로 압축됐습니다. 즉 리소스 데이터만 보면 약 85.0% 감소한 실험값입니다. INI와 미리보기 이미지 등 679,321바이트의 메타데이터는 별도이며, 패키지 manifest와 안내 파일 크기도 추가됩니다. 이 측정은 실제 Windows 앱이나 게임 로더에서 실행한 결과는 아니고, 실제 프로그램 결과는 설치된 Zstandard 버전에 따라 달라질 수 있습니다.
-
-이는 파일 바이트를 무손실 압축할 수 있다는 뜻이지, 기본 3DMigoto가 압축 파일을 사용할 수 있다는 뜻은 아닙니다.
+후보를 선택해 복사본을 만들더라도 원본을 수정하거나 삭제하지 않습니다. 새 복사본은 게임에서 직접 확인하세요.
 
 ## Windows 실행 파일 빌드
 
@@ -84,12 +112,9 @@ GitHub Actions의 Windows build workflow는 테스트를 실행하고, 수동 �
 
 ## 현재 구현되지 않은 기능
 
-- .zst 자산을 기존 3DMigoto에 직접 공급하는 런타임
-- 압축 자산을 디스크에 풀지 않고 메모리에서 Direct3D 리소스로 복원
-- INI가 원본 파일 대신 manifest의 저장 경로를 참조하는 패키지 형식
-- 실제 게임 실행 중의 호환성 테스트
-- 기존 BC7 DDS 블록을 그대로 보존하는 XUBC7 슈퍼컴프레션 경로
-
-XUBC7은 후속 연구 항목입니다. Basis Universal v2.5의 공식 설명에 따르면 DDS 인코더 입력은 지원되는 비압축 DDS 형식으로 제한되며, 기존 BC7 압축 DDS를 그대로 encoder 입력으로 전달하는 방식은 이 모드 파일에 바로 적용할 수 없습니다. BC7 DDS를 먼저 픽셀로 디코딩한 후 재인코딩하면 원본 BC7 블록이 달라질 수 있습니다.
+- .zst 자산을 기존 XXMI/3DMigoto DLL에서 직접 읽는 실제 C++ 패치
+- C++ 런타임의 Zstandard 메모리 복원과 Direct3D 텍스처/버퍼 생성
+- 수정 DLL의 Windows 빌드 및 설치 테스트
+- 실제 게임에서 압축 모드의 화면 품질과 안정성 테스트
 
 개발 순서는 docs/ROADMAP.md를 참고하세요.
