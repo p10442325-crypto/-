@@ -76,7 +76,7 @@ py -3.11 -m mod_optimizer --batch-parent "D:\Mods" --batch-depth 2 --batch-actio
 py -3.11 -m mod_optimizer --batch-folder "D:\Mods\ModA" --batch-folder "D:\Mods\ModB" --batch-action runtime --batch-output "D:\Output\Batch_Runtime"
 ~~~
 
-완료 후 `batch-report.json`과 Excel에서 열기 쉬운 UTF-8 BOM `batch-report.csv`가 생성됩니다. 보고서에는 모드별 성공/실패, 원본/출력 크기, 절감량, 압축/원본 유지 개수, 스캔 진단이 기록됩니다. 일부 실패가 있으면 CLI 종료 코드는 1이 됩니다. 현재 배치 기능은 CLI부터 제공하며, GUI 다중 선택·취소·재개 기능은 후속 작업입니다.
+완료 후 `batch-report.json`과 Excel에서 열기 쉬운 UTF-8 BOM `batch-report.csv`가 생성됩니다. 보고서에는 모드별 성공/실패, 원본/출력 크기, 절감량, 압축/원본 유지 개수, 스캔 진단이 기록됩니다. 일부 실패가 있으면 CLI 종료 코드는 1이 됩니다. GUI에서는 여러 모드 일괄 처리 버튼으로 같은 작업을 수행할 수 있고, 현재 처리 중인 모드를 마친 뒤 다음 모드부터 중단할 수 있습니다.
 
 런타임 배치 결과도 일반 XXMI에서 바로 설치할 수 있는 폴더가 아닙니다. 호환되는 커스텀 런타임이 필요하며, 원본 모드 폴더는 변경하지 않습니다.
 
@@ -107,6 +107,28 @@ py -3.11 scripts/verify_xxmi_runtime.py "D:\Output\MyMod_runtime_candidate" "D:\
 ~~~
 
 검사는 DLL SHA-256과 upstream commit·패치 버전·아키텍처·빌드 구성이 모두 일치해야 통과합니다. 이는 파일 검증만 수행하며 DLL을 설치하거나 교체하지 않습니다.
+
+### 현재 DLL이 업데이트/복구로 바뀌었는지 확인
+
+XXMI Launcher 업데이트나 복구가 실제 DLL을 다시 배포했는지 확인하고 싶을 때만, 사용자가 직접 선택한 DLL 경로를 검사합니다. 처음 정상 동작을 확인한 DLL의 기준 해시를 별도 JSON 파일로 저장합니다.
+
+~~~powershell
+py -3.11 scripts/inspect_xxmi_runtime.py "D:\XXMI\선택한_인스턴스\d3d11.dll" --save-baseline "D:\RuntimeSnapshots\xxmi-known-good.json"
+~~~
+
+나중에 같은 파일을 다시 검사합니다.
+
+~~~powershell
+py -3.11 scripts/inspect_xxmi_runtime.py "D:\XXMI\선택한_인스턴스\d3d11.dll" --baseline "D:\RuntimeSnapshots\xxmi-known-good.json"
+~~~
+
+빌드 아티팩트의 manifest도 함께 지정하면 해당 빌드의 파일명과 SHA-256까지 대조합니다.
+
+~~~powershell
+py -3.11 scripts/inspect_xxmi_runtime.py "D:\XXMI\선택한_인스턴스\d3d11.dll" --manifest "D:\Temp\XXMI-Zstandard-DLL-Release-x64\runtime-build-manifest.json"
+~~~
+
+기준 해시와 달라졌다는 결과는 파일 바이트가 바뀌었다는 뜻일 뿐, 그 자체로 업데이트가 필요하거나 DLL이 호환되지 않는다는 뜻은 아닙니다. Launcher가 공식 DLL을 재배포했는지 먼저 확인하고, 필요한 경우에만 패치 런타임을 다시 빌드·검증합니다. 기준 JSON은 사용자가 지정한 별도 위치에만 저장하며 기존 파일은 덮어쓰지 않습니다. 검사 도구는 설치 폴더를 자동 검색하지 않고 DLL을 설치·교체·수정하지 않습니다.
 
 ### XXMI upstream 업데이트 확인
 
