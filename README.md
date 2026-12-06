@@ -21,7 +21,7 @@ The output folder also contains \`batch-report.json\` and per-mod manifests. \`r
 - Test the generated \`XXMI_Optimized_.../Mods\` copy in an isolated setup before replacing your active Mods folder.
 - Compression is lossless: every generated Zstandard resource is decompressed and SHA-256 checked against its source.
 - The scanner follows static INI \`filename =\` references. It cannot guarantee detection of paths constructed dynamically by scripts.
-- If a source folder contains both a raw resource and its \`.zst\` counterpart, the app stops because the folder may have been modified by an earlier experimental build. Restore a clean original Mods backup before retrying.
+- If an INI already points to a compressed `.zst` resource while its raw counterpart is still present, the app stops because an earlier experimental build may have modified the active Mods folder. Restore a clean original Mods backup before retrying.
 
 ## Custom runtime
 
