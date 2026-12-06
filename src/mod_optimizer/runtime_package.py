@@ -412,6 +412,16 @@ def create_runtime_candidate(
 
         # In overlay mode only changed INIs and new compressed resources are
         # written into the install tree. The manifest is stored beside reports.
+        if overlay_only:
+            for directory in sorted(
+                (item for item in stage.rglob("*") if item.is_dir()),
+                key=lambda item: len(item.parts),
+                reverse=True,
+            ):
+                try:
+                    directory.rmdir()
+                except OSError:
+                    pass
         output_bytes = sum(path.stat().st_size for path in stage.rglob("*") if path.is_file())
         os.rename(stage, output)
     except Exception:
