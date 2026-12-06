@@ -4,7 +4,7 @@
 
 현재 버전은 원본 모드 폴더를 수정하거나 삭제하지 않습니다.
 
-## 현재 기능 (v0.2)
+## 현재 기능 (v0.2.0)
 
 - 모드 폴더 재귀 스캔
 - INI의 정적 filename 참조 분석
@@ -12,14 +12,15 @@
 - DDS 헤더에서 해상도, 밉맵 수, DXGI / FourCC 포맷 읽기
 - 동일 크기 파일의 SHA-256 완전 중복 확인
 - GUI 및 JSON 보고서 출력
-- GUI에서 사용자가 선택한 미참조 후보를 제외한 **새 복사본** 생성
-- 원본 폴더는 항상 보존하며, 복사본 생성은 별도 폴더에 원자적으로 완료
+- GUI에서 사용자가 선택한 미참조 후보를 제외한 새 복사본 생성
+- 복사 전에 파일 목록·크기·INI 참조를 다시 확인해 오래된 분석 결과 거부
+- 원본 모드 폴더는 항상 보존
 
 > **중요:** "INI 참조 없음"은 "게임 실행 중 사용하지 않음"과 동일하지 않습니다. 동적 리소스, 외부 INI, 다른 모드 로더 또는 스크립트에서 참조할 수 있습니다. 프로그램은 후보를 자동 삭제하지 않으며, 사용자가 직접 선택한 경우에도 원본은 그대로 둡니다. 새 복사본을 실제 게임에서 테스트하세요.
 
 ## 설치 및 실행
 
-Python 3.10 이상이 필요합니다. GUI에는 Python에 포함된 Tkinter를 사용합니다.
+Python 3.10 이상이 필요합니다. Windows Python 설치에는 Tkinter가 포함된 배포판을 사용하세요.
 
 ~~~powershell
 py -3.11 -m pip install -e .
@@ -45,6 +46,22 @@ py -3.11 -m mod_optimizer "D:\Games\Mods\MyCharacter" --json report.json --no-ha
 
 복사본 생성은 기존 파일을 덮어쓰지 않습니다. 같은 이름의 결과 폴더가 이미 있으면 _2, _3 등의 새 이름을 사용합니다.
 
+## Windows 실행 파일 만들기
+
+PowerShell에서 프로젝트 폴더로 이동한 뒤 다음을 실행합니다.
+
+~~~powershell
+.\scripts\build_windows.ps1
+~~~
+
+성공하면 다음 파일이 만들어집니다.
+
+~~~text
+dist\3DMigotoModOptimizer.exe
+~~~
+
+GitHub Actions에서도 Windows 실행 파일을 빌드할 수 있습니다. 저장소의 **Actions → Windows build → Run workflow**를 사용하거나, v0.2.0 형식의 버전 태그를 푸시하면 테스트 후 실행 파일을 아티팩트로 업로드합니다. workflow가 기본 브랜치에 반영된 뒤 사용할 수 있습니다.
+
 ## 분석 상태 의미
 
 - **참조됨:** 모드 폴더 안의 INI에서 정적 filename 참조를 찾았습니다.
@@ -64,7 +81,7 @@ py -3.11 -m mod_optimizer "D:\Games\Mods\MyCharacter" --json report.json --no-ha
 - INI 자동 수정 또는 새로운 패키지 형식
 - 셰이더, 텍스처 채널 또는 해상도 변경
 
-이 기능들은 별도 개발과 실제 게임 검증이 필요합니다. 특히 압축 파일을 모드 폴더에 저장하면서 실행 시 디스크에 원본을 다시 풀지 않으려면, 3DMigoto의 리소스 로딩 경로를 확장해야 합니다.
+이 기능들은 별도 개발과 실제 게임 검증이 필요합니다. 특히 압축 파일을 모드 폴더에 저장하면서 실행 시 디스크에 원본을 다시 풀지 않으려면, 사용하는 GIMI/XXMI 런타임의 리소스 로딩 경로를 확장해야 합니다.
 
 ## 개발 / 테스트
 
@@ -72,6 +89,8 @@ py -3.11 -m mod_optimizer "D:\Games\Mods\MyCharacter" --json report.json --no-ha
 py -3.11 -m pip install -e .
 py -3.11 -m unittest discover -s tests -v
 ~~~
+
+구현 단계와 기술 검증 항목은 [docs/ROADMAP.md](docs/ROADMAP.md)를 참고하세요.
 
 ## 설계 원칙
 
