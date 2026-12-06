@@ -24,6 +24,24 @@ Runtime candidate folders carry the same runtime contract in `runtime-manifest.j
 
 The check fails closed if the upstream commit, patch identifier, architecture, or build configuration differs, or if the DLL's SHA-256 no longer matches its build manifest. It is a read-only compatibility check: it does not install, replace, or activate the DLL and does not alter XXMI Launcher settings. Keep the official DLL backup and use an isolated test profile for any manual runtime deployment.
 
+## Read-only inspection of the installed DLL
+
+Use this only when you need to determine whether a Launcher update or repair changed the DLL you previously tested. Select the exact DLL path yourself; the tool does not search XXMI installation folders or infer an active instance.
+
+Save a known-good hash snapshot to a separate location:
+
+    py -3.11 scripts/inspect_xxmi_runtime.py "D:\XXMI\selected-instance\d3d11.dll" --save-baseline "D:\RuntimeSnapshots\xxmi-known-good.json"
+
+Compare it later:
+
+    py -3.11 scripts/inspect_xxmi_runtime.py "D:\XXMI\selected-instance\d3d11.dll" --baseline "D:\RuntimeSnapshots\xxmi-known-good.json"
+
+Optionally verify against the build artifact manifest:
+
+    py -3.11 scripts/inspect_xxmi_runtime.py "D:\XXMI\selected-instance\d3d11.dll" --manifest "D:\Temp\XXMI-Zstandard-DLL-Release-x64\runtime-build-manifest.json"
+
+The inspector reports the file SHA-256, PE architecture, baseline hash comparison, and (when requested) the manifest filename/hash check. A changed baseline means only that the file bytes differ; it does not prove why they changed or that a rebuild is required. The baseline JSON is written only to the explicit destination and existing files are never overwritten. This tool never installs, replaces, patches, activates, or modifies the selected DLL.
+
 
 ## Shared runtime scope
 
