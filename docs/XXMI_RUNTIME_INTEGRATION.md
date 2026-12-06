@@ -2,7 +2,9 @@
 
 ## Scope
 
-This patch adds **lossless Zstandard file loading** to a private/local checkout of XXMI-Libs-Package. It does not change the contents of DDS textures or model buffers: the original bytes are restored in memory before the existing resource-creation functions receive them.
+This patch adds **lossless Zstandard file loading** to a private/local checkout of the shared XXMI-Libs-Package. It does not change the contents of DDS textures or model buffers: the original bytes are restored in memory before the existing resource-creation functions receive them.
+
+The intended targets are the GIMI (Genshin Impact), SRMI (Honkai: Star Rail), and ZZMI (Zenless Zone Zero) Model Importers managed by XXMI Launcher. This prototype modifies the shared XXMI DLL layer rather than maintaining three separate decompression implementations. It does not replace game-specific importer configuration or ShaderFixes. A common DLL patch is the correct shared-layer approach, but each importer version still needs its own in-game verification.
 
 The patch is pinned to the XXMI-Libs-Package v1.4.4 source revision:
 
@@ -11,6 +13,12 @@ The patch is pinned to the XXMI-Libs-Package v1.4.4 source revision:
 - License: upstream GPL-3.0 (see the upstream LICENSE.GPL.txt)
 
 The patch script does not push changes to the upstream project. It changes only the local checkout supplied with -XxmiPath.
+
+## Shared runtime scope
+
+XXMI Launcher manages GIMI, SRMI, and ZZMI as separate Model Importers. Their game-specific configuration and mod contents remain separate, while `XXMI-Libs-Package` supplies the common XXMI DLL layer. The prototype adds decompression at that shared resource-loading layer.
+
+Compatibility must still be verified separately with the GIMI, SRMI, and ZZMI versions currently installed by the launcher. Verify whether launcher update, repair, package-signature, or integrity-check operations replace or reject a locally modified DLL. Do not assume a manual DLL replacement will persist through launcher maintenance.
 
 ## What it changes
 
@@ -47,9 +55,9 @@ The source pin is intentional: the patch script checks both the Git remote and e
 
 ## Safety and current status
 
-- This is a prototype integration patch. A successful compile does not prove compatibility with every game, launcher, or mod.
+- This is a prototype integration patch against the shared XXMI DLL v1.4.4. A successful compile does not prove compatibility with GIMI, SRMI, and ZZMI individually, every launcher deployment path, or every mod.
 - Do not replace an installed XXMI DLL with a locally built one until it has been tested in a separate game installation/profile and can be rolled back.
-- First test one small .buf.zst resource, then one small BC7 DDS, then a full sample mod. Compare image output and resource sizes against the original loose files.
+- Test one small .buf.zst resource and one BC7 .dds.zst with GIMI, then repeat the same matrix with SRMI and ZZMI before a full sample mod. Compare image output and resource sizes against the original loose files.
 - Keep a copy of the original XXMI installation and use the normal launcher-managed installation unless the project's maintainers document another supported method.
 - The upstream XXMI project is GPL-3.0. Preserve its copyright and license notices; if you distribute a modified DLL, review and comply with the GPL-3.0 corresponding-source requirements.
 
