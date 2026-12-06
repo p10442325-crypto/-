@@ -86,7 +86,7 @@ class AutoOptimizeTests(unittest.TestCase):
             self.assertTrue(Path(deployment["deployment_report"]).is_file())
             self.assertEqual(deployment["removed_original_files"], ["CharacterA/Variant/Mesh.buf"])
             removed_list = output_root / "removed-originals-from-candidate.txt"
-            self.assertIn("CharacterA/Variant/Mesh.buf", removed_list.read_text(encoding="utf-8"))
+            self.assertIn("CharacterA/Variant/Mesh.buf", removed_list.read_text(encoding="utf-8").splitlines())
             self.assertTrue((output_root / "CANDIDATE_README.txt").is_file())
 
     def test_rejects_previously_optimized_tree_with_raw_and_zst_pair(self) -> None:

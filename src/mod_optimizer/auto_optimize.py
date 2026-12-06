@@ -327,7 +327,7 @@ def optimize_mods_folder(
             removed_list.write_text(
                 "아래 파일은 최적화 복사본에서 압축 파일로 대체한 뒤 제거했습니다.\n"
                 "원본 Mods 폴더의 파일은 삭제하거나 수정하지 않았습니다.\n\n"
-                + "".join(f"{item}\\n" for item in removed_originals),
+                + "".join(f"{item}\n" for item in removed_originals),
                 encoding="utf-8",
             )
             batch["removed_originals_list"] = str(removed_list)
