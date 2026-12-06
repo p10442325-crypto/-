@@ -41,7 +41,7 @@ class RuntimePackageTests(unittest.TestCase):
             (source / "Mod.ini").write_bytes(ini_bytes)
             (source / "preview.jpg").write_bytes(b"not a payload")
 
-            report = analyze_directory(source, hash_duplicates=False)
+            report = analyze_directory(source, )
             output = base / "runtime_candidate"
             result = create_runtime_candidate(report, output, level=9)
 
@@ -119,12 +119,12 @@ class RuntimePackageTests(unittest.TestCase):
             (source / "notes.txt").write_text("leave this alone", encoding="utf-8")
             (source / "Unused.dds").write_bytes(b"unused-payload" * 1000)
 
-            report = analyze_directory(source, hash_duplicates=False)
+            report = analyze_directory(source, )
             output = base / "overlay"
             progress_updates = []
             result = create_runtime_candidate(
                 report, output, level=5, overlay_only=True,
-                progress_callback=lambda current, total, relative: progress_updates.append((current, total, relative)),
+                progress_callback=lambda current, total, relative: progress_updates.append((current, total, relative))
             )
 
             expected_overlay_files = {
@@ -161,11 +161,11 @@ class RuntimePackageTests(unittest.TestCase):
             self.assertEqual(set(manifest["source_files_to_remove"]), set(payloads))
             self.assertEqual(
                 {row["format"] for row in manifest["resources"]},
-                {".dds", ".buf", ".ib", ".vb"},
+                {".dds", ".buf", ".ib", ".vb"}
             )
             self.assertEqual(
                 manifest["payload_format_counts"],
-                {".buf": 1, ".dds": 2, ".ib": 1, ".vb": 1},
+                {".buf": 1, ".dds": 2, ".ib": 1, ".vb": 1}
             )
             self.assertTrue(progress_updates)
             self.assertEqual(progress_updates[-1][0], progress_updates[-1][1])
@@ -188,10 +188,10 @@ class RuntimePackageTests(unittest.TestCase):
             (source / "Mod.ini").write_text(
                 "[Texture]\nfilename = textures/Face.png\n"
                 "[Mesh]\nfilename = Mesh.buf\n",
-                encoding="utf-8",
+                encoding="utf-8"
             )
 
-            report = analyze_directory(source, hash_duplicates=False)
+            report = analyze_directory(source, )
             output = base / "overlay"
             result = create_runtime_candidate(report, output, level=5, overlay_only=True)
 
@@ -199,7 +199,7 @@ class RuntimePackageTests(unittest.TestCase):
             self.assertFalse((output / "textures" / "Face.png").exists())
             self.assertEqual(
                 result["manifest"]["required_existing_files"],
-                ["textures/Face.png"],
+                ["textures/Face.png"]
             )
 
     def test_keeps_assets_above_runtime_restore_limit_raw(self):
@@ -210,10 +210,10 @@ class RuntimePackageTests(unittest.TestCase):
             payload = b"large-buffer-test-pattern" * 256
             (source / "Mod.ini").write_text(
                 "[Resource]\nfilename = Large.buf\n",
-                encoding="utf-8",
+                encoding="utf-8"
             )
             (source / "Large.buf").write_bytes(payload)
-            report = analyze_directory(source, hash_duplicates=False)
+            report = analyze_directory(source, )
             output = base / "candidate"
 
             # Lower the limit in this test so the boundary is exercised without
@@ -240,10 +240,10 @@ class RuntimePackageTests(unittest.TestCase):
             source.mkdir()
             (source / "Mod.ini").write_text(
                 "[Resource]\nfilename = Body.buf\n",
-                encoding="utf-8",
+                encoding="utf-8"
             )
             (source / "Body.buf").write_bytes(b"vertex-data" * 2000)
-            report = analyze_directory(source, hash_duplicates=False)
+            report = analyze_directory(source, )
             (source / "extra.buf").write_bytes(b"new file")
 
             with self.assertRaises(RuntimePackageError):
@@ -257,10 +257,10 @@ class RuntimePackageTests(unittest.TestCase):
             source.mkdir()
             (source / "Mod.ini").write_text(
                 "[Resource]\nfilename = Body.buf\n",
-                encoding="utf-8",
+                encoding="utf-8"
             )
             (source / "Body.buf").write_bytes(b"vertex-data" * 1000)
-            report = analyze_directory(source, hash_duplicates=False)
+            report = analyze_directory(source, )
 
             with self.assertRaises(ValueError):
                 create_runtime_candidate(report, source / "candidate", level=5)
