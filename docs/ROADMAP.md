@@ -62,9 +62,10 @@
 - [x] Embed runtime build metadata: upstream repository and exact commit, patch version, architecture/configuration, optimizer commit, DLL SHA-256.
 - [x] Compare candidate/runtime manifests and DLL SHA-256; fail closed on unknown or mismatched runtime before manual activation.
 - [x] Weekly check the upstream default-branch HEAD against the pinned commit and report drift without patching or replacing DLLs.
+- [x] Inspect a user-selected installed DLL read-only (SHA-256 and PE architecture), compare it with an explicit known-good baseline or build manifest, and never overwrite an existing baseline.
 - [ ] Extend the update report with release-tag tracking and a reviewed patch-rebase workflow.
 - [ ] Add reviewed rebase workflow for new upstream revisions, native decompression regression tests, and rollback/official-DLL restore with hash verification. (Issue #3)
-- [ ] Document the difference between XXMI Launcher updates and XXMI-Libs-Package runtime updates.
+- [x] Document the difference between XXMI Launcher updates and XXMI-Libs-Package runtime updates.
 
 ## v1.0 — release candidate
 
