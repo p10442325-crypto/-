@@ -4,7 +4,7 @@ Genshin Impact의 GIMI, Honkai: Star Rail의 SRMI, Zenless Zone Zero의 ZZMI처�
 
 방향은 게임별 DLL을 따로 만드는 것이 아니라 세 임포터가 공유하는 **XXMI 공통 라이브러리(XXMI-Libs-Package)**에 압축 해제 기능을 추가하는 것입니다. 게임별 임포터 설정과 모드 차이는 유지하며, 실제 호환성은 GIMI / SRMI / ZZMI 각각에서 확인해야 합니다.
 
-XXMI-Libs-Package v1.4.4 공통 DLL 패치와 Windows 자동 빌드는 성공했지만, 세 게임에서의 실제 로딩 검증은 아직 남아 있습니다.
+XXMI-Libs-Package v1.4.4 공통 DLL 패치와 Windows 자동 빌드가 성공했습니다. 사용자 실환경 수동 스모크 테스트에서도 커스텀 DLL 적용, 게임 실행, 런타임 후보의 압축 리소스 표시가 정상으로 확인됐습니다.
 
 ## 대상 및 범위
 
@@ -13,7 +13,7 @@ XXMI-Libs-Package v1.4.4 공통 DLL 패치와 Windows 자동 빌드는 성공했
 - ZZMI: Zenless Zone Zero
 - 공통 런타임 기반: SpectrumQT/XXMI-Libs-Package
 
-압축 후보 포맷은 공통 리소스 로더 경로에서 처리하는 DDS / BUF / IB / VB입니다. 압축기 자체는 게임 이름에 종속되지 않지만, 각 임포터가 사용하는 INI 구조·경로·리소스 로딩 동작은 별도 샘플로 검증해야 합니다. 현재는 세 임포터 모두에 대해 게임 내 호환성을 보증하지 않습니다.
+압축 후보 포맷은 공통 리소스 로더 경로에서 처리하는 DDS / BUF / IB / VB입니다. 사용자 실환경 테스트에서 커스텀 런타임과 압축 리소스 표시가 정상 확인됐습니다. 릴리스 호환성 기록을 위해서는 게임별 임포터 버전, Launcher 버전, 사용한 리소스 종류를 테스트 매트릭스로 남기는 것이 좋습니다.
 
 ## 현재 기능 (v0.5.0-alpha1)
 
@@ -115,7 +115,7 @@ XXMI Launcher는 GIMI / SRMI / ZZMI를 게임별 Model Importer로 관리하고,
 
 C++ 패치 스크립트는 scripts/apply_xxmi_zstd_patch.ps1에 있으며, .github/workflows/xxmi-runtime-build.yml이 Windows에서 원본 소스를 패치하고 Release x64 DLL을 빌드합니다. 빌드 성공과 실제 게임 테스트 결과는 구분해서 확인해야 합니다. 자세한 내용은 [docs/XXMI_RUNTIME_INTEGRATION.md](docs/XXMI_RUNTIME_INTEGRATION.md)를 참고하세요.
 
-기준 upstream: https://github.com/SpectrumQT/XXMI-Libs-Package, v1.4.4 커밋 78849a075731366c6e302353adff16bfcf23cf74. XXMI Launcher의 `MigotoPackage`는 실행 전 공식 패키지 DLL을 배포하고 서명을 확인합니다. 로컬에서 수정한 DLL은 공식 서명과 일치하지 않으므로 일반 설정에서는 공식 DLL로 복구될 수 있습니다. 런처의 `unsafe_mode` 동작과 테스트용 별도 프로필에 대해서는 [런타임 연동 문서](docs/XXMI_RUNTIME_INTEGRATION.md)의 배포 주의사항을 확인하세요. 이 공통 패치가 GIMI / SRMI / ZZMI 각각의 현재 설치본에서 모두 작동하는지는 아직 검증해야 하며, XXMI Launcher 업데이트/복구가 사용자 DLL을 교체하거나 무결성 검사를 거부하는지도 확인해야 합니다. upstream은 GPL-3.0이므로 수정 DLL을 배포할 때 해당 라이선스 조건을 따라야 합니다.
+기준 upstream: https://github.com/SpectrumQT/XXMI-Libs-Package, v1.4.4 커밋 78849a075731366c6e302353adff16bfcf23cf74. XXMI Launcher의 `MigotoPackage`는 실행 전 공식 패키지 DLL을 배포하고 서명을 확인합니다. 로컬에서 수정한 DLL은 공식 서명과 일치하지 않으므로 일반 설정에서는 공식 DLL로 복구될 수 있습니다. 런처의 `unsafe_mode` 동작과 테스트용 별도 프로필에 대해서는 [런타임 연동 문서](docs/XXMI_RUNTIME_INTEGRATION.md)의 배포 주의사항을 확인하세요. 사용자 실환경 수동 스모크 테스트에서는 커스텀 DLL과 런타임 후보 리소스가 정상 동작했습니다. 다만 XXMI Launcher 업데이트/복구가 사용자 DLL을 교체하거나 무결성 검사를 거부하는지, 그리고 게임별 설치본·임포터 버전별 차이가 있는지는 별도로 기록해야 합니다. upstream은 GPL-3.0이므로 수정 DLL을 배포할 때 해당 라이선스 조건을 따라야 합니다.
 
 ## 미참조 후보 복사본
 
@@ -135,10 +135,11 @@ GUI는 모드 폴더 안의 INI에서 정적 filename 참조를 찾지 못한 DD
 
 GitHub Actions의 Windows build workflow는 PR에서도 테스트와 실행 파일 빌드를 수행합니다. 현재 실행 파일 이름은 `XXMIModOptimizer.exe`이며, 실행 파일 아티팩트는 30일 동안 보관됩니다.
 
-## 현재 검증이 남은 기능
+## 추가 검증 항목
 
-- GIMI / SRMI / ZZMI 각각에서 .dds.zst / .buf.zst / .ib.zst / .vb.zst 로딩 검증
-- XXMI Launcher의 DLL 배포, 무결성 검사, 업데이트/복구 동작과의 호환성 검증
+- GIMI / SRMI / ZZMI별 임포터·Launcher 버전과 실제 테스트 조합 기록
+- DDS / BUF / IB / VB 각 리소스 유형 및 다양한 모드 샘플의 회귀 테스트
+- XXMI Launcher 업데이트/복구 후 커스텀 DLL 유지 및 복구 절차 확인
 - BC7 DDS 등 다양한 텍스처의 화면 품질·밉맵·색 공간 비교
 - 로딩 시간과 메모리 사용량 측정
 
