@@ -32,7 +32,7 @@
 - [x] Add unit tests for INI rewrites, compression, source preservation and stale-report rejection.
 - [x] Run the full Windows test suite and verify a Windows standalone executable.
 
-## v0.5-alpha — XXMI Zstandard runtime patch prototype
+## v0.5-alpha — shared XXMI Zstandard runtime prototype (GIMI / SRMI / ZZMI)
 
 - [x] Add a bounded Zstandard frame reader to a local patch workflow for XXMI-Libs-Package v1.4.4.
 - [x] Extend CustomResource::LoadBufferFromFile() to load .buf.zst / .ib.zst / .vb.zst into memory.
@@ -41,13 +41,20 @@
 - [x] Reject malformed, unknown-size, multi-frame, trailing-data and over-512-MiB inputs.
 - [x] Keep decompression in the existing one-time resource creation path, not per draw call.
 - [x] Add an exact-source patch script and a Windows Release x64 build workflow.
-- [x] Verify the patched DLL build in GitHub Actions (Windows Release x64 compile and DLL artifact upload succeeded).
-- [ ] Test .buf.zst, .ib.zst, .vb.zst and BC7 DDS in an isolated game installation.
-- [ ] Compare screenshots, resource descriptors, loading time and memory use.
+- [x] Verify the patched shared XXMI DLL build in GitHub Actions (Windows Release x64 compile and DLL artifact upload succeeded).
+- [x] Document GIMI / SRMI / ZZMI as separate game importers using the common XXMI DLL layer.
+- [x] Report equivalent savings for the statically INI-referenced payload subset in preview and runtime-candidate results.
+- [x] Distinguish all-payload preview savings from the conservative runtime-candidate savings.
+- [ ] Verify the patched runtime can be deployed without XXMI Launcher repair/update or integrity checks replacing/rejecting it.
+- [ ] Test .dds.zst / .buf.zst / .ib.zst / .vb.zst with GIMI (Genshin Impact) in an isolated profile.
+- [ ] Repeat the same resource test matrix with SRMI (Honkai: Star Rail).
+- [ ] Repeat the same resource test matrix with ZZMI (Zenless Zone Zero).
+- [ ] Compare screenshots, resource descriptors, loading time and memory use for each importer.
 
 ## v1.0 — release candidate
 
-- [ ] Test a mix of GIMI/XXMI mods including texture and model-heavy cases.
+- [ ] Validate game-specific INI/path handling against representative GIMI, SRMI, and ZZMI mods.
+- [ ] Test a mix of XXMI mods including texture and model-heavy cases across all three importers.
 - [ ] Compare screenshots and resource descriptors with the original mods.
 - [ ] Measure disk-size savings and load-time overhead.
 - [ ] Add a runtime version check and fallback behavior.
