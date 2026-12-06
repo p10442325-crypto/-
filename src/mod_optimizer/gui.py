@@ -68,8 +68,10 @@ class ModOptimizerApp:
         ttk.Button(path_row, text="분석", command=self._analyze).pack(side="left", padx=(8, 0))
         ttk.Button(path_row, text="JSON 저장", command=self._save_json).pack(side="left", padx=(8, 0))
 
-        action_row = ttk.Frame(outer)
-        action_row.pack(fill="x", pady=(0, 8))
+        advanced_frame = ttk.LabelFrame(outer, text="고급 도구 · 개별 모드 / 수동 배치")
+        advanced_frame.pack(fill="x", pady=(0, 8))
+        action_row = ttk.Frame(advanced_frame)
+        action_row.pack(fill="x", padx=6, pady=6)
         self.clean_button = ttk.Button(
             action_row,
             text="선택한 미참조 후보 제외 복사본 만들기",
@@ -92,7 +94,7 @@ class ModOptimizerApp:
         self.batch_button.pack(side="left", padx=(8, 0))
         self.install_overlay_button = ttk.Button(
             action_row,
-            text="런타임 변경분 안전 설치",
+            text="수동 변경분 적용",
             command=self._install_overlay,
         )
         self.install_overlay_button.pack(side="left", padx=(8, 0))
