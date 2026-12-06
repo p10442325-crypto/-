@@ -108,7 +108,7 @@ GUI는 모드 폴더 안의 INI에서 정적 filename 참조를 찾지 못한 DD
 
 성공하면 dist\3DMigotoModOptimizer.exe가 생성됩니다.
 
-GitHub Actions의 Windows build workflow는 테스트를 실행하고, 수동 실행 또는 v* 태그에서 실행 파일을 빌드합니다.
+GitHub Actions의 Windows build workflow는 PR에서도 테스트와 실행 파일 빌드를 수행합니다. 수동 실행 또는 v* 태그로도 빌드할 수 있으며, 실행 파일 아티팩트는 30일 동안 보관됩니다.
 
 ## 현재 구현되지 않은 기능
 
