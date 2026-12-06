@@ -53,10 +53,15 @@ The source pin is intentional: the patch script checks both the Git remote and e
 
 .github/workflows/xxmi-runtime-build.yml performs the same patch and Release x64 build on a Windows 2022 runner. The resulting DLL is uploaded as a GitHub Actions artifact for 30 days.
 
+## XXMI Launcher deployment and signature behavior
+
+The XXMI Launcher implementation in `src/xxmi_launcher/core/packages/migoto_package.py` deploys the official `d3d11.dll` from its package before launch, checks the deployed library signatures, and can offer an automatic package repair when validation fails. Its `unsafe_mode` branch skips automatic re-deployment when a third-party DLL has a different signature. This behavior means the custom Zstandard DLL cannot be treated as a normal drop-in replacement in a standard Launcher profile. The optimizer does not modify the Launcher configuration or enable unsafe mode on the user's behalf.
+
 ## Safety and current status
 
 - This is a prototype integration patch against the shared XXMI DLL v1.4.4. A successful compile does not prove compatibility with GIMI, SRMI, and ZZMI individually, every launcher deployment path, or every mod.
 - Do not replace an installed XXMI DLL with a locally built one until it has been tested in a separate game installation/profile and can be rolled back.
+- XXMI Launcher currently deploys `d3d11.dll` from its signed XXMI package before launch and validates deployed library signatures when `unsafe_mode` is disabled. A locally modified DLL will not match the official signature and may trigger the Launcher's repair/restore flow. The Launcher source exposes an `unsafe_mode` path that skips automatic deployment of signature-mismatched third-party DLLs; this is an explicitly unsafe experimental option, not a normal supported install method. Use only an isolated profile, understand the risks, and keep a clean backup. Never assume a modified DLL will survive package updates or repairs.
 - Test one small .buf.zst resource and one BC7 .dds.zst with GIMI, then repeat the same matrix with SRMI and ZZMI before a full sample mod. Compare image output and resource sizes against the original loose files.
 - Keep a copy of the original XXMI installation and use the normal launcher-managed installation unless the project's maintainers document another supported method.
 - The upstream XXMI project is GPL-3.0. Preserve its copyright and license notices; if you distribute a modified DLL, review and comply with the GPL-3.0 corresponding-source requirements.
