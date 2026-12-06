@@ -82,10 +82,9 @@ def optimize_mods_folder(
 ) -> dict:
     """Build a complete, original-shaped optimized Mods copy without touching the input.
 
-    The batch first creates a temporary delta overlay. Once every discovered mod
-    has succeeded, the original Mods tree is copied byte-for-byte to output/Mods,
-    then only the overlay's changed INIs and new .zst files are applied to that
-    copy. The input Mods folder is never modified.
+    The processor creates a temporary delta, copies the complete original tree,
+    and applies only successful INI/.zst changes to that copy. The input Mods
+    folder is never modified.
     """
     raw_root = Path(mods_root).expanduser()
     if raw_root.is_symlink():
@@ -121,14 +120,11 @@ def optimize_mods_folder(
     batch = run_batch(
         roots,
         output_root,
-        action="runtime",
         level=level,
-        hash_duplicates=False,
         progress_callback=progress_callback,
         cancel_event=cancel_event,
         source_parent=root,
         file_progress_callback=file_progress_callback,
-        install_tree_name="Overlay",
     )
     summary = batch["summary"]
 
@@ -157,7 +153,7 @@ def optimize_mods_folder(
         batch["install_tree"] = None
         for mod in batch["mods"]:
             mod["output"] = None
-        _write_batch_reports(output_root, batch)
+        _write_batch_report(output_root, batch)
         return {
             "status": "no_changes",
             "mods_root": str(root),
