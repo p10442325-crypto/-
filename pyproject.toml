@@ -15,7 +15,7 @@ dependencies = [
 ]
 
 [project.scripts]
-mod-optimizer = "mod_optimizer.cli:main"
+mod-optimizer = "mod_optimizer.gui:run_gui"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
