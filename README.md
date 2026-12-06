@@ -69,7 +69,7 @@ py -3.11 -m mod_optimizer "D:\Mods\MyMod" --runtime-candidate --output "D:\Temp\
 - 정적 INI 참조가 확인되지 않는 파일도 안전을 위해 원본 상태로 둡니다.
 - 원본 모드와 INI는 수정하지 않습니다.
 
-결과 폴더에는 runtime-manifest.json과 REQUIRES_CUSTOM_XXMI_RUNTIME.txt가 생성됩니다.
+결과 폴더에는 runtime-manifest.json과 REQUIRES_CUSTOM_XXMI_RUNTIME.txt가 생성됩니다. manifest에는 `runtime_family: XXMI`, `runtime_source_version: v1.4.4`, 그리고 의도한 대상 임포터 `GIMI / SRMI / ZZMI`가 기록됩니다. `importer_compatibility_verified`는 실제 게임 테스트를 통과한 임포터만 추가하며, 현재는 빈 목록입니다.
 
 <badge color="warning">아직 게임에 설치하면 안 됩니다</badge>
 
@@ -93,7 +93,7 @@ GUI 또는 명령줄에서 실행할 수 있습니다.
 py -3.11 -m mod_optimizer "D:\Mods\MyMod" --zstd-preview --output "D:\Temp\MyMod_zstd_preview" --zstd-level 19
 ~~~
 
-이 출력은 리소스가 Zstandard로 얼마나 줄어드는지만 측정합니다. INI는 원래 경로를 그대로 유지하며, 결과 폴더는 기본 3DMigoto에서 쓸 수 없습니다.
+이 출력은 리소스가 Zstandard로 얼마나 줄어드는지만 측정합니다. INI는 원래 경로를 그대로 유지하며, 결과 폴더는 기본 XXMI DLL에서 쓸 수 없습니다.
 
 ## 샘플 모드 측정
 
@@ -113,7 +113,7 @@ XXMI Launcher는 GIMI / SRMI / ZZMI를 게임별 Model Importer로 관리하고,
 
 C++ 패치 스크립트는 scripts/apply_xxmi_zstd_patch.ps1에 있으며, .github/workflows/xxmi-runtime-build.yml이 Windows에서 원본 소스를 패치하고 Release x64 DLL을 빌드합니다. 빌드 성공과 실제 게임 테스트 결과는 구분해서 확인해야 합니다. 자세한 내용은 [docs/XXMI_RUNTIME_INTEGRATION.md](docs/XXMI_RUNTIME_INTEGRATION.md)를 참고하세요.
 
-기준 upstream: https://github.com/SpectrumQT/XXMI-Libs-Package, v1.4.4 커밋 78849a075731366c6e302353adff16bfcf23cf74. 이 공통 패치가 GIMI / SRMI / ZZMI 각각의 현재 설치본에서 모두 작동하는지는 아직 검증해야 하며, XXMI Launcher 업데이트/복구가 사용자 DLL을 교체하거나 무결성 검사를 거부하는지도 확인해야 합니다. upstream은 GPL-3.0이므로 수정 DLL을 배포할 때 해당 라이선스 조건을 따라야 합니다.
+기준 upstream: https://github.com/SpectrumQT/XXMI-Libs-Package, v1.4.4 커밋 78849a075731366c6e302353adff16bfcf23cf74. XXMI Launcher의 `MigotoPackage`는 실행 전 공식 패키지 DLL을 배포하고 서명을 확인합니다. 로컬에서 수정한 DLL은 공식 서명과 일치하지 않으므로 일반 설정에서는 공식 DLL로 복구될 수 있습니다. 런처의 `unsafe_mode` 동작과 테스트용 별도 프로필에 대해서는 [런타임 연동 문서](docs/XXMI_RUNTIME_INTEGRATION.md)의 배포 주의사항을 확인하세요. 이 공통 패치가 GIMI / SRMI / ZZMI 각각의 현재 설치본에서 모두 작동하는지는 아직 검증해야 하며, XXMI Launcher 업데이트/복구가 사용자 DLL을 교체하거나 무결성 검사를 거부하는지도 확인해야 합니다. upstream은 GPL-3.0이므로 수정 DLL을 배포할 때 해당 라이선스 조건을 따라야 합니다.
 
 ## 미참조 후보 복사본
 
