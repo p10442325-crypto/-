@@ -1,8 +1,19 @@
-# 3DMigoto Mod Optimizer
+# XXMI Mod Optimizer (GIMI / SRMI / ZZMI)
 
-3DMigoto / GIMI 모드 폴더를 안전하게 분석하고, 게임 모드의 실제 리소스 파일을 **무손실 Zstandard로 더 작게 저장하는 방법을 시험하는 Windows 도구**입니다.
+Genshin Impact의 GIMI, Honkai: Star Rail의 SRMI, Zenless Zone Zero의 ZZMI처럼 **XXMI Launcher가 관리하는 3DMigoto 기반 모드**를 분석하고, DDS / BUF / IB / VB 리소스를 **무손실 Zstandard로 더 작게 저장하는 방법을 시험하는 Windows 도구**입니다.
 
-현재 도구에는 분석기, 무손실 압축 미리보기, INI 경로까지 변경하는 패키저가 들어 있습니다. XXMI v1.4.4용 C++ 압축 해제 패치와 Windows 자동 빌드 절차도 추가했습니다. 게임 내 호환성 테스트는 아직 남아 있습니다.
+방향은 게임별 DLL을 따로 만드는 것이 아니라 세 임포터가 공유하는 **XXMI 공통 라이브러리(XXMI-Libs-Package)**에 압축 해제 기능을 추가하는 것입니다. 게임별 임포터 설정과 모드 차이는 유지하며, 실제 호환성은 GIMI / SRMI / ZZMI 각각에서 확인해야 합니다.
+
+XXMI-Libs-Package v1.4.4 공통 DLL 패치와 Windows 자동 빌드는 성공했지만, 세 게임에서의 실제 로딩 검증은 아직 남아 있습니다.
+
+## 대상 및 범위
+
+- GIMI: Genshin Impact
+- SRMI: Honkai: Star Rail
+- ZZMI: Zenless Zone Zero
+- 공통 런타임 기반: SpectrumQT/XXMI-Libs-Package
+
+압축 후보 포맷은 공통 리소스 로더 경로에서 처리하는 DDS / BUF / IB / VB입니다. 압축기 자체는 게임 이름에 종속되지 않지만, 각 임포터가 사용하는 INI 구조·경로·리소스 로딩 동작은 별도 샘플로 검증해야 합니다. 현재는 세 임포터 모두에 대해 게임 내 호환성을 보증하지 않습니다.
 
 ## 현재 기능 (v0.4.0-alpha1)
 
@@ -35,8 +46,8 @@ py -3.11 -m mod_optimizer
 1. **폴더 선택**으로 모드 폴더를 지정합니다.
 2. **분석**을 눌러 INI 참조와 리소스 정보를 확인합니다.
 3. "참조 없음(확인)" 후보를 선택하면 원본을 건드리지 않고 별도 복사본에서 제외할 수 있습니다.
-4. **Zstandard 무손실 압축 미리보기**는 리소스 압축률만 측정하는 별도 폴더를 만듭니다.
-5. **커스텀 XXMI 런타임 후보 만들기**는 INI 경로까지 .zst 파일에 맞게 변경한 모드 형태의 후보 폴더를 만듭니다.
+4. **Zstandard 무손실 압축 미리보기**는 모든 DDS / BUF / IB / VB를 대상으로 압축 가능 용량을 측정하는 별도 실험 폴더를 만듭니다. INI 정적 참조 리소스 절감률도 별도로 표시합니다.
+5. **커스텀 XXMI 런타임 후보 만들기**는 INI에서 정적으로 참조된 리소스만 압축하고, 해당 INI 경로를 .zst에 맞게 바꾼 후보 폴더를 만듭니다.
 
 모든 출력은 원본 모드 폴더 바깥의 새 폴더에 생성됩니다.
 
@@ -64,6 +75,16 @@ py -3.11 -m mod_optimizer "D:\Mods\MyMod" --runtime-candidate --output "D:\Temp\
 
 기본 XXMI / 3DMigoto DLL은 .zst 리소스를 읽지 못합니다. 이 후보 폴더는 전용 DLL 패치가 적용된 런타임에서만 사용할 수 있습니다. 아래 연동 문서의 패치를 빌드하고 게임에서 확인하기 전까지는 설치하지 마세요.
 
+## 미리보기와 런타임 후보의 절감률이 다른 이유
+
+두 버튼은 압축 대상으로 삼는 파일 범위가 다릅니다.
+
+- **미리보기 전체 절감률**: INI 참조 여부와 관계없이 DDS / BUF / IB / VB 전부를 압축 시도합니다. 미참조 후보까지 압축한 이론적인 절감 범위입니다.
+- **런타임 후보 전체 절감률**: 안전을 위해 INI에서 정적으로 참조된 리소스만 압축하고, 미참조 후보는 원본으로 둡니다. manifest와 안내 파일도 최종 폴더 크기에 포함됩니다.
+- 같은 기준으로 비교하려면 미리보기의 `static_ini_referenced_asset_saved_percent`와 런타임 manifest의 `static_ini_referenced_payload_saved_percent`를 비교하세요. 동일한 원본과 압축 레벨이라면 거의 같은 값이어야 합니다.
+
+따라서 두 전체 절감률 사이에 약 7%p 차이가 나는 것은 압축 대상 파일 범위가 달라서 생길 수 있습니다. 새 GUI는 동일한 INI 정적 참조 파일만 비교한 절감률도 표시합니다.
+
 ## Zstandard 무손실 압축 미리보기
 
 GUI 또는 명령줄에서 실행할 수 있습니다.
@@ -78,9 +99,11 @@ py -3.11 -m mod_optimizer "D:\Mods\MyMod" --zstd-preview --output "D:\Temp\MyMod
 
 업로드된 HuohuoCafeOuting ~ Aotanist 모드의 DDS/BUF/IB 데이터 60,453,700바이트를 시스템 Zstandard 1.5.7, 레벨 19로 별도 측정했을 때 9,037,145바이트로 줄었습니다. 리소스 데이터만 기준으로 약 85% 감소한 실험값입니다. INI/JPG/JSON 등 기타 파일과 manifest가 추가되므로 최종 폴더의 절감률은 이 수치와 다릅니다. 이 결과는 실제 게임 로더에서 측정한 것이 아니라 독립적인 압축 및 복원 실험입니다.
 
-## XXMI 런타임 연동 상태
+## XXMI 공통 런타임 연동 상태
 
-현재 확인한 XXMI 소스에서는 다음 위치가 리소스 로딩과 직접 연결됩니다.
+XXMI Launcher는 GIMI / SRMI / ZZMI를 게임별 Model Importer로 관리하고, XXMI-Libs-Package는 공통 XXMI DLL 계층을 제공합니다. 이 프로젝트는 게임별 임포터를 교체하지 않고 공통 DLL의 리소스 읽기 경로에 Zstandard 복원을 추가하는 설계입니다.
+
+현재 확인한 공통 XXMI 소스에서는 다음 위치가 리소스 로딩과 직접 연결됩니다.
 
 - CommandList.cpp의 CustomResource::LoadBufferFromFile()
 - CommandList.cpp의 CustomResource::LoadFromFile()
@@ -90,7 +113,7 @@ py -3.11 -m mod_optimizer "D:\Mods\MyMod" --zstd-preview --output "D:\Temp\MyMod
 
 C++ 패치 스크립트는 scripts/apply_xxmi_zstd_patch.ps1에 있으며, .github/workflows/xxmi-runtime-build.yml이 Windows에서 원본 소스를 패치하고 Release x64 DLL을 빌드합니다. 빌드 성공과 실제 게임 테스트 결과는 구분해서 확인해야 합니다. 자세한 내용은 [docs/XXMI_RUNTIME_INTEGRATION.md](docs/XXMI_RUNTIME_INTEGRATION.md)를 참고하세요.
 
-기준 upstream: https://github.com/SpectrumQT/XXMI-Libs-Package, v1.4.4 커밋 78849a075731366c6e302353adff16bfcf23cf74. upstream은 GPL-3.0이므로 수정 DLL을 배포할 때 해당 라이선스 조건을 따라야 합니다.
+기준 upstream: https://github.com/SpectrumQT/XXMI-Libs-Package, v1.4.4 커밋 78849a075731366c6e302353adff16bfcf23cf74. 이 공통 패치가 GIMI / SRMI / ZZMI 각각의 현재 설치본에서 모두 작동하는지는 아직 검증해야 하며, XXMI Launcher 업데이트/복구가 사용자 DLL을 교체하거나 무결성 검사를 거부하는지도 확인해야 합니다. upstream은 GPL-3.0이므로 수정 DLL을 배포할 때 해당 라이선스 조건을 따라야 합니다.
 
 ## 미참조 후보 복사본
 
@@ -113,7 +136,8 @@ GitHub Actions의 Windows build workflow는 PR에서도 테스트와 실행 파�
 ## 현재 구현되지 않은 기능
 
 - 패치 DLL의 Windows Release x64 컴파일 및 빌드 산출물 생성 확인 완료
-- 게임에서 .buf.zst / .ib.zst / .vb.zst 로딩 검증
+- GIMI / SRMI / ZZMI 각각에서 .dds.zst / .buf.zst / .ib.zst / .vb.zst 로딩 검증
+- XXMI Launcher의 DLL 배포, 무결성 검사, 업데이트/복구 동작과의 호환성 검증
 - BC7 DDS 등 다양한 텍스처의 화면 품질·밉맵·색 공간 비교
 - 로딩 시간과 메모리 사용량 측정
 
