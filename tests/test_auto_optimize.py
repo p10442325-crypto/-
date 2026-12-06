@@ -9,7 +9,7 @@ from mod_optimizer.auto_optimize import optimize_mods_folder
 
 
 class AutoOptimizeTests(unittest.TestCase):
-    def test_one_mods_folder_is_discovered_optimized_and_installed_in_place(self) -> None:
+    def test_one_mods_folder_creates_full_original_shaped_copy_without_touching_source(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp)
             mods = base / "Mods"
@@ -27,23 +27,57 @@ class AutoOptimizeTests(unittest.TestCase):
 
             result = optimize_mods_folder(mods, level=5)
 
-            self.assertEqual(result["status"], "installed")
+            self.assertEqual(result["status"], "candidate_ready")
             self.assertEqual(result["batch"]["summary"]["mods_total"], 1)
             self.assertEqual(result["batch"]["summary"]["mods_succeeded"], 1)
-            self.assertTrue((mod / "Mesh.buf.zst").is_file())
-            self.assertIn(b"filename = Mesh.buf.zst", (mod / "Mod.ini").read_bytes())
+
+            candidate = Path(result["candidate_mods"])
+            candidate_mod = candidate / "CharacterA" / "Variant"
+            self.assertTrue((candidate_mod / "Mesh.buf.zst").is_file())
+            self.assertIn(b"filename = Mesh.buf.zst", (candidate_mod / "Mod.ini").read_bytes())
+            self.assertEqual((candidate_mod / "Mesh.buf").read_bytes(), original_payload)
+            self.assertEqual((candidate_mod / "textures" / "Face.png").read_bytes(), b"png-support-file")
+
+            original_files = {
+                path.relative_to(mods).as_posix()
+                for path in mods.rglob("*") if path.is_file()
+            }
+            candidate_files = {
+                path.relative_to(candidate).as_posix()
+                for path in candidate.rglob("*") if path.is_file()
+            }
+            self.assertEqual(original_files | {"CharacterA/Variant/Mesh.buf.zst"}, candidate_files)
+            self.assertEqual((mod / "Mod.ini").read_bytes(), original_ini)
             self.assertEqual((mod / "Mesh.buf").read_bytes(), original_payload)
-            self.assertEqual((textures / "Face.png").read_bytes(), b"png-support-file")
+            self.assertFalse((mod / "Mesh.buf.zst").exists())
 
             output_root = Path(result["output_root"])
             self.assertEqual(output_root.parent.resolve(), mods.parent.resolve())
-            self.assertNotEqual(output_root.parent, mods)
+            self.assertEqual(Path(result["batch"]["install_tree"]).resolve(), candidate.resolve())
+            self.assertFalse((output_root / "Overlay").exists())
             deployment = result["deployment"]
             self.assertEqual(deployment["installed_count"], 2)
             self.assertEqual(deployment["required_existing_files_checked"], 1)
             backup_ini = Path(deployment["backup_directory"]) / "CharacterA" / "Variant" / "Mod.ini"
             self.assertEqual(backup_ini.read_bytes(), original_ini)
             self.assertTrue(Path(deployment["deployment_report"]).is_file())
+            self.assertTrue((output_root / "CANDIDATE_README.txt").is_file())
+
+    def test_mod_discovery_ignores_windows_desktop_ini_in_mods_root(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            mods = Path(temp) / "Mods"
+            mods.mkdir()
+            (mods / "desktop.ini").write_text("[.ShellClassInfo]\n", encoding="utf-8")
+            mod = mods / "CharacterA" / "Variant"
+            mod.mkdir(parents=True)
+            (mod / "Mod.ini").write_text("[Resource]\n", encoding="utf-8")
+
+            result = optimize_mods_folder(mods, level=5)
+
+            self.assertEqual(result["status"], "no_changes")
+            self.assertEqual(result["batch"]["summary"]["mods_total"], 1)
+            self.assertEqual(Path(result["batch"]["mods"][0]["source"]).resolve(), mod.resolve())
+            self.assertTrue((mods / "desktop.ini").is_file())
 
     def test_any_failed_mod_prevents_partial_install(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -75,6 +109,7 @@ class AutoOptimizeTests(unittest.TestCase):
 
             self.assertEqual(result["status"], "incomplete")
             self.assertIsNone(result["deployment"])
+            self.assertIsNone(result["candidate_mods"])
             install.assert_not_called()
             self.assertEqual(
                 (mod / "Mod.ini").read_text(encoding="utf-8"),
