@@ -47,6 +47,7 @@ def create_runtime_candidate(
     level: int = 19,
     progress_callback: Callable[[int, int, str], None] | None = None,
     zstandard_module=None,
+    overlay_only: bool = False,
 ) -> dict:
     """Create a mod-shaped candidate for a future/custom XXMI Zstandard runtime.
 
@@ -55,8 +56,12 @@ def create_runtime_candidate(
     is smaller and passes a full byte-for-byte SHA-256 restoration check.
     Unreferenced or non-beneficial assets remain at their original path.
 
-    This folder is NOT installable until the matching XXMI/3DMigoto runtime
-    patch is built and installed. Stock 3DMigoto cannot load .zst resources.
+    When overlay_only=True, the output contains only newly compressed .zst
+    files and INI files whose references changed. Existing raw assets and all
+    unrelated files stay in the source game Mods tree and are not copied.
+
+    This output is NOT usable with stock XXMI/3DMigoto. The matching custom
+    runtime patch must be built and installed.
     """
     if not 1 <= level <= 22:
         raise ValueError("Zstandard 압축 레벨은 1~22 사이여야 합니다.")
@@ -143,11 +148,18 @@ def create_runtime_candidate(
     unreferenced_payload_count = 0
     runtime_limit_fallback_count = 0
     processed = 0
+    overlay_files: list[str] = []
+    source_files_to_remove: list[str] = []
+    total_progress = len(source_files) + sum(
+        1 for _, _, record in source_files if record.extension == ".ini"
+    )
 
     try:
         ini_sources: list[tuple[str, Path]] = []
         for relative, source_file, record in source_files:
             rel_path = PurePosixPath(relative)
+            if progress_callback:
+                progress_callback(processed, total_progress, relative)
             if record.extension == ".ini":
                 ini_sources.append((relative, source_file))
                 processed += 1
@@ -161,10 +173,15 @@ def create_runtime_candidate(
                 # Do not infer runtime usage from static analysis alone.
                 # Keep unreferenced candidates untouched in the candidate folder.
                 if record.reference_status != "referenced":
-                    destination = stage.joinpath(*rel_path.parts)
-                    destination.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(source_file, destination)
-                    stored_bytes = destination.stat().st_size
+                    if overlay_only:
+                        stored_path = None
+                        stored_bytes = record.size_bytes
+                    else:
+                        destination = stage.joinpath(*rel_path.parts)
+                        destination.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(source_file, destination)
+                        stored_path = relative
+                        stored_bytes = destination.stat().st_size
                     payload_stored_bytes += stored_bytes
                     unreferenced_payload_bytes += record.size_bytes
                     unreferenced_payload_stored_bytes += stored_bytes
@@ -172,7 +189,9 @@ def create_runtime_candidate(
                     resource_rows.append(
                         {
                             "source_path": relative,
-                            "stored_path": relative,
+                            "stored_path": stored_path,
+                            "included_in_overlay": False,
+                            "format": record.extension, 
                             "codec": "raw_unreferenced",
                             "source_bytes": record.size_bytes,
                             "stored_bytes": stored_bytes,
@@ -184,17 +203,24 @@ def create_runtime_candidate(
                 else:
                     compressed_input_bytes += record.size_bytes
                     if record.size_bytes > MAX_RUNTIME_RESOURCE_BYTES:
-                        destination = stage.joinpath(*rel_path.parts)
-                        destination.parent.mkdir(parents=True, exist_ok=True)
-                        shutil.copy2(source_file, destination)
-                        stored_bytes = destination.stat().st_size
+                        if overlay_only:
+                            stored_path = None
+                            stored_bytes = record.size_bytes
+                        else:
+                            destination = stage.joinpath(*rel_path.parts)
+                            destination.parent.mkdir(parents=True, exist_ok=True)
+                            shutil.copy2(source_file, destination)
+                            stored_path = relative
+                            stored_bytes = destination.stat().st_size
                         payload_stored_bytes += stored_bytes
                         referenced_payload_stored_bytes += stored_bytes
                         runtime_limit_fallback_count += 1
                         resource_rows.append(
                             {
                                 "source_path": relative,
-                                "stored_path": relative,
+                                "stored_path": stored_path,
+                                "included_in_overlay": False,
+                                "format": record.extension,
                                 "codec": "raw_runtime_limit",
                                 "source_bytes": record.size_bytes,
                                 "stored_bytes": stored_bytes,
@@ -248,13 +274,19 @@ def create_runtime_candidate(
                             compressed_relative_paths.add(relative)
                             compressed_count += 1
                             compressed_stored_bytes += stored_size
+                            overlay_files.append(stored_path)
+                            source_files_to_remove.append(relative)
                         else:
                             compressed_path.unlink()
-                            raw_path = stage.joinpath(*rel_path.parts)
-                            raw_path.parent.mkdir(parents=True, exist_ok=True)
-                            shutil.copy2(source_file, raw_path)
-                            stored_path = relative
-                            stored_size = raw_path.stat().st_size
+                            if overlay_only:
+                                stored_path = None
+                                stored_size = record.size_bytes
+                            else:
+                                raw_path = stage.joinpath(*rel_path.parts)
+                                raw_path.parent.mkdir(parents=True, exist_ok=True)
+                                shutil.copy2(source_file, raw_path)
+                                stored_path = relative
+                                stored_size = raw_path.stat().st_size
                             codec = "raw_not_smaller"
                             raw_fallback_count += 1
 
@@ -264,6 +296,8 @@ def create_runtime_candidate(
                             {
                                 "source_path": relative,
                                 "stored_path": stored_path,
+                                "included_in_overlay": codec == "zstd",
+                                "format": record.extension,
                                 "codec": codec,
                                 "source_bytes": record.size_bytes,
                                 "stored_bytes": stored_size,
@@ -272,13 +306,14 @@ def create_runtime_candidate(
                             }
                         )
             else:
-                destination = stage.joinpath(*rel_path.parts)
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(source_file, destination)
+                if not overlay_only:
+                    destination = stage.joinpath(*rel_path.parts)
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(source_file, destination)
 
             processed += 1
             if progress_callback:
-                progress_callback(processed, len(source_files), relative)
+                progress_callback(processed, total_progress, relative)
 
         # Rewrite only the INI entries that have a successfully compressed,
         # smaller payload. Paths, comments, line endings and encodings are kept.
@@ -290,16 +325,21 @@ def create_runtime_candidate(
                 source,
                 compressed_relative_paths,
             )
-            ini_rows.append(
-                {
-                    "source_path": relative,
-                    "stored_path": relative,
-                    "rewritten_references": rewritten,
-                }
-            )
+            if overlay_only and not rewritten:
+                destination.unlink(missing_ok=True)
+            else:
+                ini_rows.append(
+                    {
+                        "source_path": relative,
+                        "stored_path": relative,
+                        "rewritten_references": rewritten,
+                    }
+                )
+                if overlay_only:
+                    overlay_files.append(relative)
             processed += 1
             if progress_callback:
-                progress_callback(processed, len(source_files) + len(ini_sources), relative)
+                progress_callback(processed, total_progress, relative)
 
         notice = (
             "3DMigoto Mod Optimizer - custom runtime candidate\n"
@@ -309,13 +349,20 @@ def create_runtime_candidate(
             "All compressed payloads were decompressed and SHA-256 verified during creation.\n"
             "The original source mod folder was not modified.\n"
         )
-        notice_path = stage / "REQUIRES_CUSTOM_XXMI_RUNTIME.txt"
-        notice_path.write_text(notice, encoding="utf-8")
+        notice_bytes = 0
+        if not overlay_only:
+            notice_path = stage / "REQUIRES_CUSTOM_XXMI_RUNTIME.txt"
+            notice_path.write_text(notice, encoding="utf-8")
+            notice_bytes = notice_path.stat().st_size
 
         manifest = {
             "schema_version": 1,
             "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
             "format": "xxmi-zstandard-runtime-candidate",
+            "package_mode": "delta_overlay" if overlay_only else "full_mod_copy",
+            "overlay_only": overlay_only,
+            "overlay_files": sorted(set(overlay_files)),
+            "source_files_to_remove": sorted(set(source_files_to_remove)),
             "runtime_family": "XXMI",
             "runtime_source_version": "v1.4.4",
             "runtime_patch_version": "xxmi-zstd-resource-loader-v1",
@@ -349,7 +396,7 @@ def create_runtime_candidate(
             "raw_fallback_files": raw_fallback_count,
             "unreferenced_payload_files_left_raw": unreferenced_payload_count,
             "runtime_limit_fallback_files": runtime_limit_fallback_count,
-            "notice_bytes": notice_path.stat().st_size,
+            "notice_bytes": notice_bytes,
             "resources": resource_rows,
             "ini_files": ini_rows,
             "warning": (
@@ -357,26 +404,37 @@ def create_runtime_candidate(
                 "The referenced runtime source must be patched to read .zst files."
             ),
         }
-        (stage / "runtime-manifest.json").write_text(
-            json.dumps(manifest, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+        if not overlay_only:
+            (stage / "runtime-manifest.json").write_text(
+                json.dumps(manifest, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
 
-        # The manifest itself is included in the output folder size below.
+        # In overlay mode only changed INIs and new compressed resources are
+        # written into the install tree. The manifest is stored beside reports.
         output_bytes = sum(path.stat().st_size for path in stage.rglob("*") if path.is_file())
         os.rename(stage, output)
     except Exception:
         shutil.rmtree(stage, ignore_errors=True)
         raise
 
-    saved_bytes = total_original_bytes - output_bytes
+    if overlay_only:
+        saved_bytes = compressed_input_bytes - referenced_payload_stored_bytes
+        saved_percent = (
+            round(saved_bytes / compressed_input_bytes * 100, 2)
+            if compressed_input_bytes else 0.0
+        )
+    else:
+        saved_bytes = total_original_bytes - output_bytes
+        saved_percent = (
+            round(saved_bytes / total_original_bytes * 100, 2)
+            if total_original_bytes else 0.0
+        )
     return {
         **manifest,
+        "manifest": manifest,
         "output": str(output),
         "output_bytes": output_bytes,
         "saved_bytes": saved_bytes,
-        "saved_percent": (
-            round(saved_bytes / total_original_bytes * 100, 2)
-            if total_original_bytes else 0.0
-        ),
+        "saved_percent": saved_percent,
     }
