@@ -1,0 +1,29 @@
+name: XXMI upstream update watch
+
+on:
+  schedule:
+    - cron: "17 10 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xxmi-upstream-watch
+  cancel-in-progress: true
+
+jobs:
+  check-upstream:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout optimizer
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Check pinned XXMI revision
+        shell: bash
+        run: python scripts/check_xxmi_upstream.py | tee -a "$GITHUB_STEP_SUMMARY"

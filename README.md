@@ -106,6 +106,17 @@ py -3.11 scripts/verify_xxmi_runtime.py "D:\Output\MyMod_runtime_candidate" "D:\
 
 검사는 DLL SHA-256과 upstream commit·패치 버전·아키텍처·빌드 구성이 모두 일치해야 통과합니다. 이는 파일 검증만 수행하며 DLL을 설치하거나 교체하지 않습니다.
 
+### XXMI upstream 업데이트 확인
+
+현재 고정된 upstream 커밋과 저장소 기본 브랜치의 최신 커밋이 다른지 주간 자동 점검합니다. 직접 확인하려면 다음을 실행합니다.
+
+~~~powershell
+py -3.11 scripts/check_xxmi_upstream.py
+~~~
+
+업데이트가 발견되어도 원본 코드를 자동으로 가져오거나 패치·DLL을 교체하지 않습니다. 새 upstream 커밋은 패치 위치와 빌드 결과를 검토한 뒤 별도 작업으로 반영해야 합니다.
+
+
 
 <badge color="warning">아직 게임에 설치하면 안 됩니다</badge>
 

@@ -80,3 +80,12 @@ The XXMI Launcher implementation in `src/xxmi_launcher/core/packages/migoto_pack
 - The upstream XXMI project is GPL-3.0. Preserve its copyright and license notices; if you distribute a modified DLL, review and comply with the GPL-3.0 corresponding-source requirements.
 
 This patch preserves texture and mesh payload bytes exactly. It does not transcode images and does not reduce VRAM usage. Its expected gain is reduced disk usage for assets that Zstandard can compress, at the cost of a small amount of CPU time and temporary RAM during initial resource creation.
+
+
+## Upstream update watch
+
+A scheduled GitHub Actions workflow checks the current default-branch commit of `SpectrumQT/XXMI-Libs-Package` against the pinned revision. It reports whether the pinned revision is current, behind, or has diverged from upstream. Run the check manually with:
+
+    py -3.11 scripts/check_xxmi_upstream.py
+
+This is a notification/check only. It never checks out a new upstream revision for patching, rewrites the pinned commit, builds a replacement DLL, or changes a user's installed runtime. New revisions require a reviewed patch-anchor update, native tests, and a successful build.

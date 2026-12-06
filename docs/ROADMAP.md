@@ -60,7 +60,8 @@
 - [ ] Add GUI multi-select, cancellation, dry-run, and restart/resume support.
 - [x] Embed runtime build metadata: upstream repository and exact commit, patch version, architecture/configuration, optimizer commit, DLL SHA-256.
 - [x] Compare candidate/runtime manifests and DLL SHA-256; fail closed on unknown or mismatched runtime before manual activation.
-- [ ] Check upstream XXMI-Libs-Package releases/commits and notify when an update is available; do not auto-patch or replace DLLs.
+- [x] Weekly check the upstream default-branch HEAD against the pinned commit and report drift without patching or replacing DLLs.
+- [ ] Extend the update report with release-tag tracking and a reviewed patch-rebase workflow.
 - [ ] Add reviewed rebase workflow for new upstream revisions, native decompression regression tests, and rollback/official-DLL restore with hash verification. (Issue #3)
 - [ ] Document the difference between XXMI Launcher updates and XXMI-Libs-Package runtime updates.
 
