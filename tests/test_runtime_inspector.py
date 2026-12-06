@@ -68,6 +68,15 @@ class RuntimeInspectorTests(unittest.TestCase):
             )
             self.assertTrue(inspect_runtime_dll(dll, manifest_path=manifest)["manifest_check"]["matched"])
 
+    def test_baseline_parent_directory_is_created(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            dll = make_pe_dll(root / "d3d11.dll")
+            baseline = root / "snapshots" / "nested" / "known-good.json"
+            result = inspect_runtime_dll(dll, save_baseline_path=baseline)
+            self.assertTrue(baseline.is_file())
+            self.assertEqual(result["saved_baseline"], str(baseline.resolve()))
+
     def test_baseline_is_never_overwritten(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
