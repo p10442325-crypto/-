@@ -77,7 +77,7 @@ class BatchTests(unittest.TestCase):
             report = json.loads((output / "batch-report.json").read_text(encoding="utf-8"))
             self.assertEqual(report["action"], "runtime")
             self.assertEqual(report["summary"]["changed_files"], 4)
-            self.assertTrue((output / "manifests" / "001_CharacterA.runtime-manifest.json").is_file())
+            self.assertTrue((output / "manifests" / "001_CharacterA.manifest.json").is_file())
             self.assertIn(
                 "CharacterA/mesh.buf",
                 (output / "remove-originals-after-testing.txt").read_text(encoding="utf-8"),
