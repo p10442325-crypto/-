@@ -4,7 +4,7 @@
 
 This patch adds **lossless Zstandard file loading** to a private/local checkout of the shared XXMI-Libs-Package. It does not change the contents of DDS textures or model buffers: the original bytes are restored in memory before the existing resource-creation functions receive them.
 
-The intended targets are the GIMI (Genshin Impact), SRMI (Honkai: Star Rail), and ZZMI (Zenless Zone Zero) Model Importers managed by XXMI Launcher. This prototype modifies the shared XXMI DLL layer rather than maintaining three separate decompression implementations. It does not replace game-specific importer configuration or ShaderFixes. A common DLL patch is the correct shared-layer approach, but each importer version still needs its own in-game verification.
+The intended targets are the GIMI (Genshin Impact), SRMI (Honkai: Star Rail), and ZZMI (Zenless Zone Zero) Model Importers managed by XXMI Launcher. This prototype modifies the shared XXMI DLL layer rather than maintaining three separate decompression implementations. It does not replace game-specific importer configuration or ShaderFixes. A common DLL patch is the correct shared-layer approach. A user-reported manual smoke test confirmed that the custom DLL applied, the game launched, and runtime-candidate compressed resources displayed normally in the user's XXMI test environment. Keep the exact game/importer/Launcher versions in a per-game test matrix before making broad compatibility claims.
 
 The patch is pinned to the XXMI-Libs-Package v1.4.4 source revision:
 
@@ -20,7 +20,7 @@ XXMI Launcher manages GIMI, SRMI, and ZZMI as separate Model Importers. Their ga
 
 The current XXMI Launcher source declares `XXMI` as a package dependency for GIMI, SRMI, and ZZMI importer packages. See the [GIMI package](https://github.com/SpectrumQT/XXMI-Launcher/blob/main/src/xxmi_launcher/core/packages/model_importers/gimi_package.py), [SRMI package](https://github.com/SpectrumQT/XXMI-Launcher/blob/main/src/xxmi_launcher/core/packages/model_importers/srmi_package.py), [ZZMI package](https://github.com/SpectrumQT/XXMI-Launcher/blob/main/src/xxmi_launcher/core/packages/model_importers/zzmi_package.py), and the shared [XXMI Migoto package manager](https://github.com/SpectrumQT/XXMI-Launcher/blob/main/src/xxmi_launcher/core/packages/migoto_package.py). This is why the runtime decompression belongs in the shared XXMI DLL layer rather than in three separate game-specific DLLs.
 
-Compatibility must still be verified separately with the GIMI, SRMI, and ZZMI versions currently installed by the launcher. Verify whether launcher update, repair, package-signature, or integrity-check operations replace or reject a locally modified DLL. Do not assume a manual DLL replacement will persist through launcher maintenance.
+The user has reported a successful in-game smoke test with the custom runtime and compressed candidate resources. For release-grade compatibility records, track the tested GIMI, SRMI, and ZZMI importer versions separately. Also verify whether launcher update, repair, package-signature, or integrity-check operations replace or reject a locally modified DLL. Do not assume a manual DLL replacement will persist through launcher maintenance.
 
 ## What it changes
 
@@ -61,10 +61,10 @@ The XXMI Launcher implementation in `src/xxmi_launcher/core/packages/migoto_pack
 
 ## Safety and current status
 
-- This is a prototype integration patch against the shared XXMI DLL v1.4.4. A successful compile does not prove compatibility with GIMI, SRMI, and ZZMI individually, every launcher deployment path, or every mod.
-- Do not replace an installed XXMI DLL with a locally built one until it has been tested in a separate game installation/profile and can be rolled back.
+- This is a prototype integration patch against the shared XXMI DLL v1.4.4. The user-reported live smoke test passed for their setup, but that does not automatically cover every importer version, launcher maintenance path, resource combination, or mod.
+- The user's test used an XXMI `unsafe_mode` profile and completed successfully. Keep this kind of custom-DLL testing isolated, preserve a clean copy of the official DLL, and verify that the normal launcher-managed installation can be restored.
 - XXMI Launcher currently deploys `d3d11.dll` from its signed XXMI package before launch and validates deployed library signatures when `unsafe_mode` is disabled. A locally modified DLL will not match the official signature and may trigger the Launcher's repair/restore flow. The Launcher source exposes an `unsafe_mode` path that skips automatic deployment of signature-mismatched third-party DLLs; this is an explicitly unsafe experimental option, not a normal supported install method. Use only an isolated profile, understand the risks, and keep a clean backup. Never assume a modified DLL will survive package updates or repairs.
-- Test one small .buf.zst resource and one BC7 .dds.zst with GIMI, then repeat the same matrix with SRMI and ZZMI before a full sample mod. Compare image output and resource sizes against the original loose files.
+- Expand the successful smoke test into a per-game matrix covering representative .dds.zst, .buf.zst, .ib.zst, and .vb.zst resources, plus more than one mod sample. Compare rendered output and restored resource hashes against the original loose files.
 - Keep a copy of the original XXMI installation and use the normal launcher-managed installation unless the project's maintainers document another supported method.
 - The upstream XXMI project is GPL-3.0. Preserve its copyright and license notices; if you distribute a modified DLL, review and comply with the GPL-3.0 corresponding-source requirements.
 
