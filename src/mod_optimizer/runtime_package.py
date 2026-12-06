@@ -113,7 +113,7 @@ def create_runtime_candidate(
 
     current = analyze_directory(
         source,
-        hash_duplicates=False,
+        
         path_progress_callback=(
             (lambda relative: progress_callback(0, len(report.files), f"원본 재검사: {relative}"))
             if progress_callback else None
@@ -378,7 +378,7 @@ def create_runtime_candidate(
                 source_file,
                 destination,
                 source,
-                compressed_relative_paths,
+                compressed_relative_paths
             )
             if overlay_only and not rewritten:
                 destination.unlink(missing_ok=True)
@@ -476,7 +476,7 @@ def create_runtime_candidate(
         if not overlay_only:
             (stage / "runtime-manifest.json").write_text(
                 json.dumps(manifest, ensure_ascii=False, indent=2),
-                encoding="utf-8",
+                encoding="utf-8"
             )
 
         # In overlay mode only changed INIs and new compressed resources are
@@ -485,7 +485,7 @@ def create_runtime_candidate(
             for directory in sorted(
                 (item for item in stage.rglob("*") if item.is_dir()),
                 key=lambda item: len(item.parts),
-                reverse=True,
+                reverse=True
             ):
                 try:
                     directory.rmdir()
