@@ -231,7 +231,14 @@ def run_batch(
             if progress_callback:
                 progress_callback(index, len(roots), str(source), "scanning")
             report: ScanReport = analyze_directory(
-                source, hash_duplicates=hash_duplicates if action == "analyze" else False,
+                source,
+                hash_duplicates=hash_duplicates if action == "analyze" else False,
+                path_progress_callback=(
+                    (lambda relative: file_progress_callback(
+                        index, len(roots), str(source), 0, 0, f"스캔: {relative}",
+                    ))
+                    if file_progress_callback else None
+                ),
             )
             row.update({
                 "file_count": report.file_count, "ini_count": report.ini_count,
