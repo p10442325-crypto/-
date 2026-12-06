@@ -78,7 +78,7 @@ class ComparableSavingsMetricsTests(unittest.TestCase):
                 preview["static_ini_referenced_asset_input_bytes"],
             )
             self.assertEqual(runtime["unreferenced_payload_files_left_raw"], 1)
-            self.assertEqual(preview["runtime_limit_fallback_files"], 1)
+            self.assertEqual(preview["static_ini_referenced_runtime_limit_fallback_files"], 4)
             self.assertEqual(runtime["runtime_limit_fallback_files"], 1)
             self.assertTrue((base / "preview" / "assets" / "Oversized.vb").is_file())
             self.assertFalse((base / "preview" / "assets" / "Oversized.vb.zst").exists())

@@ -114,6 +114,7 @@ def create_zstd_preview(
     compressed_files = 0
     copied_raw_files = 0
     runtime_limit_fallback_files = 0
+    static_ini_referenced_runtime_limit_fallback_files = 0
 
     try:
         total = len(current.files)
@@ -152,6 +153,8 @@ def create_zstd_preview(
                     storage_codec = "raw_runtime_limit"
                     copied_raw_files += 1
                     runtime_limit_fallback_files += 1
+                    if is_static_ini_referenced:
+                        static_ini_referenced_runtime_limit_fallback_files += 1
                     asset_note = "커스텀 런타임의 512 MiB 한도를 초과해 압축하지 않음"
                     restored_and_verified = False
                 else:
@@ -266,6 +269,7 @@ def create_zstd_preview(
             "intended_importers": ["GIMI", "SRMI", "ZZMI"],
             "runtime_max_resource_bytes": MAX_RUNTIME_RESOURCE_BYTES,
             "runtime_limit_fallback_files": runtime_limit_fallback_files,
+            "static_ini_referenced_runtime_limit_fallback_files": static_ini_referenced_runtime_limit_fallback_files,
             "installable_by_stock_xxmi": False,
             "installable_by_stock_3dmigoto": False,
             "warning": (
