@@ -57,6 +57,7 @@ def main() -> None:
             result = run_batch(
                 folders, args.batch_output, action=args.batch_action, level=args.zstd_level,
                 hash_duplicates=not args.no_hash,
+                source_parent=(args.batch_parent if args.batch_parent is not None and not args.batch_folder else None),
                 progress_callback=lambda current, total, source, status: print(
                     f"[{current}/{total}] {status}: {source}"
                 ),
@@ -75,6 +76,8 @@ def main() -> None:
             print(f"압축: {summary['compressed_files']}개 / 원본 유지: {summary['raw_fallback_files']}개")
         print(f"JSON 보고서: {result['json_report']}")
         print(f"CSV 보고서: {result['csv_report']}")
+        if result.get("install_tree"):
+            print(f"통합 설치용 폴더(게임 Mods 폴더에 복사): {result['install_tree']}")
         if summary["mods_failed"]:
             for row in result["mods"]:
                 if row["status"] == "failed":
