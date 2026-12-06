@@ -112,7 +112,7 @@ GitHub Actions의 Windows build workflow는 PR에서도 테스트와 실행 파�
 
 ## 현재 구현되지 않은 기능
 
-- 패치 DLL의 Windows 빌드 검증과 실제 빌드 산출물 확인
+- 패치 DLL의 Windows Release x64 컴파일 및 빌드 산출물 생성 확인 완료
 - 게임에서 .buf.zst / .ib.zst / .vb.zst 로딩 검증
 - BC7 DDS 등 다양한 텍스처의 화면 품질·밉맵·색 공간 비교
 - 로딩 시간과 메모리 사용량 측정
