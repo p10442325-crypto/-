@@ -135,9 +135,11 @@ def optimize_mods_folder(
         or (cancel_event is not None and cancel_event.is_set())
     ):
         shutil.rmtree(output_root / "Overlay", ignore_errors=True)
+        shutil.rmtree(output_root / "manifests", ignore_errors=True)
         batch["install_tree"] = None
         for mod in batch["mods"]:
             mod["output"] = None
+            mod["manifest"] = None
         _write_batch_report(output_root, batch)
         return {
             "status": "incomplete",
@@ -150,9 +152,11 @@ def optimize_mods_folder(
 
     if summary["changed_files"] <= 0:
         shutil.rmtree(output_root / "Overlay", ignore_errors=True)
+        shutil.rmtree(output_root / "manifests", ignore_errors=True)
         batch["install_tree"] = None
         for mod in batch["mods"]:
             mod["output"] = None
+            mod["manifest"] = None
         _write_batch_report(output_root, batch)
         return {
             "status": "no_changes",
@@ -212,6 +216,8 @@ def optimize_mods_folder(
     except Exception:
         shutil.rmtree(candidate, ignore_errors=True)
         shutil.rmtree(overlay, ignore_errors=True)
+        shutil.rmtree(output_root / "deployment-backup", ignore_errors=True)
+        (output_root / "deployment-report.json").unlink(missing_ok=True)
         raise
 
     return {
