@@ -4,8 +4,9 @@ import csv
 import json
 import os
 import re
+import shutil
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from threading import Event
 from typing import Callable, Iterable
 
@@ -136,8 +137,14 @@ def run_batch(
     progress_callback: Callable[[int, int, str, str], None] | None = None,
     cancel_event: Event | None = None,
     source_parent: Path | str | None = None,
+    file_progress_callback: Callable[[int, int, str, int, int, str], None] | None = None,
 ) -> dict:
-    """Process each mod independently and write aggregate JSON/CSV reports."""
+    """Process each mod independently and write aggregate JSON/CSV reports.
+
+    Runtime batch output is a delta overlay: it contains only rewritten INI
+    files and successfully compressed .zst payloads, not a replacement Mods
+    tree. Preview output is separate and is never marked installable.
+    """
     if action not in BATCH_ACTIONS:
         raise ValueError(f"지원하지 않는 배치 작업입니다: {action}")
     if not 1 <= level <= 22:
@@ -175,9 +182,11 @@ def run_batch(
 
     output_root.parent.mkdir(parents=True, exist_ok=True)
     output_root.mkdir(parents=False, exist_ok=False)
-    install_tree = output_root / "Mods"
-    if action != "analyze":
-        install_tree.mkdir()
+    install_tree = output_root / "Mods" if action == "runtime" else None
+    preview_tree = output_root / "Preview" if action == "preview" else None
+    batch_tree = install_tree or preview_tree
+    if batch_tree is not None:
+        batch_tree.mkdir()
 
     totals = {
         "mods_total": len(roots), "mods_succeeded": 0, "mods_failed": 0, "mods_cancelled": 0,
@@ -185,16 +194,20 @@ def run_batch(
         "output_bytes": None if action == "analyze" else 0,
         "saved_bytes": None if action == "analyze" else 0,
         "saved_percent": None, "compressed_files": 0, "raw_fallback_files": 0,
+        "compressed_input_bytes": 0, "compressed_stored_bytes": 0,
+        "changed_files": 0,
     }
+    remove_original_paths: list[str] = []
     mods: list[dict] = []
 
     def mod_output_path(source: Path, index: int) -> Path:
+        assert batch_tree is not None
         if layout_root is not None:
             relative = source.relative_to(layout_root)
-            if not relative.parts:
-                relative = Path(source.name or f"mod-{index}")
-            return install_tree / relative
-        return install_tree / _safe_output_name(source, index)
+            # When the selected parent is itself one mod/Mods root, place its
+            # contents directly in the output root instead of creating Mods/Mods.
+            return batch_tree / relative if relative.parts else batch_tree
+        return batch_tree / _safe_output_name(source, index)
 
     for index, source in enumerate(roots, start=1):
         row = {
@@ -214,6 +227,8 @@ def run_batch(
             continue
 
         try:
+            if progress_callback:
+                progress_callback(index, len(roots), str(source), "scanning")
             report: ScanReport = analyze_directory(
                 source, hash_duplicates=hash_duplicates if action == "analyze" else False,
             )
@@ -224,10 +239,17 @@ def run_batch(
                 "diagnostics": report.diagnostics,
             })
 
+            def report_file_progress(current_file: int, total_files: int, relative_path: str) -> None:
+                if file_progress_callback:
+                    file_progress_callback(
+                        index, len(roots), str(source), current_file, total_files, relative_path,
+                    )
+
             if action == "preview":
                 from .zstd_preview import create_zstd_preview
                 result = create_zstd_preview(
                     report, mod_output_path(source, index), level=level,
+                    progress_callback=report_file_progress,
                 )
                 row.update({
                     "output": result["output"], "output_bytes": result["output_bytes"],
@@ -239,9 +261,34 @@ def run_batch(
                 from .runtime_package import create_runtime_candidate
                 result = create_runtime_candidate(
                     report, mod_output_path(source, index), level=level,
+                    progress_callback=report_file_progress, overlay_only=True,
                 )
+                manifest = result["manifest"]
+                manifest_dir = output_root / "manifests"
+                manifest_dir.mkdir(exist_ok=True)
+                manifest_path = manifest_dir / f"{_safe_output_name(source, index)}.runtime-manifest.json"
+                manifest_path.write_text(
+                    json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8",
+                )
+
+                source_prefix = (
+                    source.relative_to(layout_root)
+                    if layout_root is not None
+                    else Path(_safe_output_name(source, index))
+                )
+                for original_relative in manifest.get("source_files_to_remove", []):
+                    prefixed = PurePosixPath(*source_prefix.parts) / PurePosixPath(original_relative)
+                    remove_original_paths.append(prefixed.as_posix())
+
+                mod_output = Path(result["output"])
+                if result["output_bytes"] == 0:
+                    shutil.rmtree(mod_output, ignore_errors=True)
+                    output_value = None
+                else:
+                    output_value = result["output"]
+
                 row.update({
-                    "output": result["output"], "output_bytes": result["output_bytes"],
+                    "output": output_value, "output_bytes": result["output_bytes"],
                     "saved_bytes": result["saved_bytes"], "saved_percent": result["saved_percent"],
                     "compressed_files": result["compressed_files"],
                     "raw_fallback_files": (
@@ -249,6 +296,11 @@ def run_batch(
                         + result["unreferenced_payload_files_left_raw"]
                         + result["runtime_limit_fallback_files"]
                     ),
+                    "compressed_input_bytes": result["compressed_input_bytes"],
+                    "compressed_stored_bytes": result["static_ini_referenced_payload_stored_bytes"],
+                    "changed_files": len(manifest.get("overlay_files", [])),
+                    "manifest": str(manifest_path),
+                    "source_files_to_remove": manifest.get("source_files_to_remove", []),
                 })
             row["status"] = "success"
         except Exception as exc:
@@ -263,6 +315,9 @@ def run_batch(
             totals["original_bytes"] += row["original_bytes"]
             totals["compressed_files"] += row["compressed_files"]
             totals["raw_fallback_files"] += row["raw_fallback_files"]
+            totals["compressed_input_bytes"] += row.get("compressed_input_bytes", 0)
+            totals["compressed_stored_bytes"] += row.get("compressed_stored_bytes", 0)
+            totals["changed_files"] += row.get("changed_files", 0)
             if row["output_bytes"] is not None:
                 totals["output_bytes"] += row["output_bytes"]
                 totals["saved_bytes"] += row["saved_bytes"] or 0
@@ -272,13 +327,25 @@ def run_batch(
         if progress_callback:
             progress_callback(index, len(roots), str(source), row["status"])
 
-    if action != "analyze":
+    if action == "runtime":
+        totals["saved_percent"] = _percent(totals["saved_bytes"], totals["compressed_input_bytes"])
+        remove_list = output_root / "remove-originals-after-testing.txt"
+        remove_list.write_text(
+            "원본 모드를 수정하지 않았습니다. 아래 파일은 해당 .zst 파일의 인게임 확인을 마친 뒤에만 삭제하세요.\n"
+            + "".join(f"{item}\n" for item in sorted(set(remove_original_paths))),
+            encoding="utf-8",
+        )
+    elif action == "preview":
         totals["saved_percent"] = _percent(totals["saved_bytes"], totals["original_bytes"])
     payload = {
         "schema_version": 1, "action": action,
         "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "output_root": str(output_root),
-        "install_tree": str(install_tree) if action != "analyze" else None,
+        "install_tree": str(install_tree) if install_tree is not None else None,
+        "preview_tree": str(preview_tree) if preview_tree is not None else None,
+        "remove_originals_list": (
+            str(output_root / "remove-originals-after-testing.txt") if action == "runtime" else None
+        ),
         "layout_root": str(layout_root) if layout_root is not None else None,
         "summary": totals, "mods": mods,
     }
