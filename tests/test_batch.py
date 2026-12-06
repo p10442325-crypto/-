@@ -97,7 +97,7 @@ class BatchTests(unittest.TestCase):
             def fake_candidate(report, output_dir, **kwargs):
                 target = Path(output_dir)
                 target.mkdir(parents=True)
-                (target / "mod.ini").write_text("[ResourceA]\\nfilename = used.dds.zst\\n", encoding="utf-8")
+                (target / "mod.ini").write_text("[ResourceA]\nfilename = used.dds.zst\n", encoding="utf-8")
                 return {
                     "output": str(target), "output_bytes": 10, "saved_bytes": 5,
                     "saved_percent": 50.0, "compressed_files": 1,
