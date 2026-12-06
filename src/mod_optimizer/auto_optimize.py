@@ -136,7 +136,9 @@ def optimize_mods_folder(
     ):
         shutil.rmtree(output_root / "Overlay", ignore_errors=True)
         shutil.rmtree(output_root / "manifests", ignore_errors=True)
+        (output_root / "remove-originals-after-testing.txt").unlink(missing_ok=True)
         batch["install_tree"] = None
+        batch["remove_originals_list"] = None
         for mod in batch["mods"]:
             mod["output"] = None
             mod["manifest"] = None
@@ -153,7 +155,9 @@ def optimize_mods_folder(
     if summary["changed_files"] <= 0:
         shutil.rmtree(output_root / "Overlay", ignore_errors=True)
         shutil.rmtree(output_root / "manifests", ignore_errors=True)
+        (output_root / "remove-originals-after-testing.txt").unlink(missing_ok=True)
         batch["install_tree"] = None
+        batch["remove_originals_list"] = None
         for mod in batch["mods"]:
             mod["output"] = None
             mod["manifest"] = None
@@ -216,7 +220,8 @@ def optimize_mods_folder(
     except Exception:
         shutil.rmtree(candidate, ignore_errors=True)
         shutil.rmtree(overlay, ignore_errors=True)
-        shutil.rmtree(output_root / "deployment-backup", ignore_errors=True)
+        for backup in output_root.glob("deployment-backup_*"):
+            shutil.rmtree(backup, ignore_errors=True)
         (output_root / "deployment-report.json").unlink(missing_ok=True)
         raise
 
