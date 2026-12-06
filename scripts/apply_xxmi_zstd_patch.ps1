@@ -86,12 +86,21 @@ foreach ($requiredPath in @($cppPath, $manifestPath, $projectPath, $restoreScrip
 }
 
 $cppOriginal = [System.IO.File]::ReadAllText($cppPath)
-$cpp = Normalize-Newlines -Text $cppOriginal
+$cpp = $cppOriginal
+$lineEndingMatch = [regex]::Match($cppOriginal, "\r\n|\n")
+if (!$lineEndingMatch.Success) {
+    throw "Could not determine the source line-ending style."
+}
+$cppEol = $lineEndingMatch.Value
+$lf = ([char]10).ToString()
+
 if ($cpp.Contains('#include "ZstdResourceLoader.h"')) {
     throw "The XXMI source already appears to be patched. Start from a clean checkout."
 }
 
-$newInclude = '#include <D3DCompiler.h>' + ([char]10).ToString() + '#include "ZstdResourceLoader.h"'
+# Patch only the intended slices of CommandList.cpp. Do not normalize and
+# rewrite the entire upstream file: it contains mixed line endings.
+$newInclude = '#include <D3DCompiler.h>' + $cppEol + '#include "ZstdResourceLoader.h"'
 $cpp = Replace-ExactlyOnce -Text $cpp -Old '#include <D3DCompiler.h>' -New $newInclude -Description "CommandList.cpp Zstandard include"
 
 $bufferStartMarker = "void CustomResource::LoadBufferFromFile(ID3D11Device *mOrigDevice1)"
@@ -175,7 +184,8 @@ out_close:
     CloseHandle(f);
 }
 '@
-$cpp = $cpp.Substring(0, $bufferStart) + $bufferReplacement.TrimEnd() + ([char]10).ToString() + ([char]10).ToString() + $cpp.Substring($bufferEnd)
+$bufferReplacement = $bufferReplacement.TrimEnd().Replace($lf, $cppEol)
+$cpp = $cpp.Substring(0, $bufferStart) + $bufferReplacement + $cppEol + $cppEol + $cpp.Substring($bufferEnd)
 
 $loadStart = $cpp.IndexOf("void CustomResource::LoadFromFile(ID3D11Device *mOrigDevice1)", [System.StringComparison]::Ordinal)
 $tab = ([char]9).ToString()
@@ -185,8 +195,9 @@ $extensionStart = if ($loadStart -ge 0) {
 } else {
     -1
 }
+$successMarker = $cppEol + $tab + "if (SUCCEEDED(hr)) {"
 $successStart = if ($extensionStart -ge 0) {
-    $cpp.IndexOf(([char]10).ToString() + $tab + "if (SUCCEEDED(hr)) {", $extensionStart, [System.StringComparison]::Ordinal)
+    $cpp.IndexOf($successMarker, $extensionStart, [System.StringComparison]::Ordinal)
 } else {
     -1
 }
@@ -234,7 +245,9 @@ $textureReplacement = @'
         }
     }
 '@
-$cpp = $cpp.Substring(0, $extensionStart) + $textureReplacement.TrimEnd() + $cpp.Substring($successStart)
+$textureReplacement = $textureReplacement.TrimEnd().Replace($lf, $cppEol)
+$cpp = $cpp.Substring(0, $extensionStart) + $textureReplacement + $cpp.Substring($successStart)
+
 
 $manifestOriginal = [System.IO.File]::ReadAllText($manifestPath)
 $manifest = Normalize-Newlines -Text $manifestOriginal
@@ -267,7 +280,7 @@ if ($project -notmatch 'zstd\.lib;') {
     $project = $project.Replace($directXtkLine, $directXtkLine + ([char]10).ToString() + '        zstd.lib;')
 }
 
-Write-Preserving-Newlines -Path $cppPath -OriginalText $cppOriginal -UpdatedText $cpp
+[System.IO.File]::WriteAllText($cppPath, $cpp, [System.Text.UTF8Encoding]::new($false))
 Write-Preserving-Newlines -Path $manifestPath -OriginalText $manifestOriginal -UpdatedText $manifest
 Write-Preserving-Newlines -Path $projectPath -OriginalText $projectOriginal -UpdatedText $project
 Write-Preserving-Newlines -Path $restoreScriptPath -OriginalText $restoreOriginal -UpdatedText $restore
