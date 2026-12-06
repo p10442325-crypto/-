@@ -72,6 +72,12 @@ class RuntimePackageTests(unittest.TestCase):
             self.assertTrue(Path(result["output"]).samefile(output))
             self.assertEqual(result["compressed_files"], 2)
             self.assertEqual(result["saved_bytes"], result["original_bytes"] - result["output_bytes"])
+            # Runtime compression totals use only resources statically referenced by INI.
+            self.assertEqual(manifest["compressed_input_bytes"], len(diffuse) + len(mesh))
+            stored_referenced = (output / "Textures" / "Diffuse.dds.zst").stat().st_size + (output / "Body.buf.zst").stat().st_size
+            self.assertEqual(manifest["static_ini_referenced_payload_stored_bytes"], stored_referenced)
+            self.assertEqual(manifest["static_ini_referenced_payload_saved_bytes"], len(diffuse) + len(mesh) - stored_referenced)
+            self.assertEqual(result["static_ini_referenced_payload_saved_percent"], manifest["static_ini_referenced_payload_saved_percent"])
 
     def test_rejects_stale_report(self):
         with tempfile.TemporaryDirectory() as temp:
