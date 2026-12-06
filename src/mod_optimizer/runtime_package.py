@@ -90,7 +90,14 @@ def create_runtime_candidate(
     if not any(record.extension == ".ini" for record in report.files):
         raise RuntimePackageError("INI 파일을 찾지 못했습니다. 런타임용 패키지는 INI가 필요합니다.")
 
-    current = analyze_directory(source, hash_duplicates=False)
+    current = analyze_directory(
+        source,
+        hash_duplicates=False,
+        path_progress_callback=(
+            (lambda relative: progress_callback(0, len(report.files), f"원본 재검사: {relative}"))
+            if progress_callback else None
+        ),
+    )
     current_records = {record.path: record for record in current.files}
     if set(current_records) != set(original_records):
         raise RuntimePackageError("분석 후 모드 파일 목록이 바뀌었습니다. 다시 분석해주세요.")
