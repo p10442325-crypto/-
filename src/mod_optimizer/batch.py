@@ -229,7 +229,7 @@ def run_batch(
             manifest = result["manifest"]
             manifest_dir = output_root / "manifests"
             manifest_dir.mkdir(exist_ok=True)
-            manifest_path = manifest_dir / f"{_safe_output_name(source, index)}.runtime-manifest.json"
+            manifest_path = manifest_dir / f"{_safe_output_name(source, index)}.manifest.json"
             manifest_path.write_text(
                 json.dumps(manifest, ensure_ascii=False, indent=2),
                 encoding="utf-8"
