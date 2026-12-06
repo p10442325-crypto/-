@@ -2,7 +2,7 @@
 
 3DMigoto / GIMI 모드 폴더를 안전하게 분석하고, 게임 모드의 실제 리소스 파일을 **무손실 Zstandard로 더 작게 저장하는 방법을 시험하는 Windows 도구**입니다.
 
-현재 도구에는 분석기, 무손실 압축 미리보기, INI 경로까지 변경하는 커스텀 런타임 후보 패키저가 들어 있습니다. 다만 압축 리소스를 실제 게임에서 읽는 XXMI DLL 패치는 아직 빌드되지 않았습니다.
+현재 도구에는 분석기, 무손실 압축 미리보기, INI 경로까지 변경하는 패키저가 들어 있습니다. XXMI v1.4.4용 C++ 압축 해제 패치와 Windows 자동 빌드 절차도 추가했습니다. 게임 내 호환성 테스트는 아직 남아 있습니다.
 
 ## 현재 기능 (v0.4.0-alpha1)
 
@@ -62,7 +62,7 @@ py -3.11 -m mod_optimizer "D:\Mods\MyMod" --runtime-candidate --output "D:\Temp\
 
 <badge color="warning">아직 게임에 설치하면 안 됩니다</badge>
 
-현재 기본 XXMI / 3DMigoto DLL은 .zst 리소스를 읽지 못합니다. 이 후보 폴더는 전용 DLL 패치가 완성되기 전까지 설치용 모드가 아닙니다. 이 버튼은 패키지 구조를 검증하고 파일 크기 절감 효과를 측정하기 위한 단계입니다.
+기본 XXMI / 3DMigoto DLL은 .zst 리소스를 읽지 못합니다. 이 후보 폴더는 전용 DLL 패치가 적용된 런타임에서만 사용할 수 있습니다. 아래 연동 문서의 패치를 빌드하고 게임에서 확인하기 전까지는 설치하지 마세요.
 
 ## Zstandard 무손실 압축 미리보기
 
@@ -88,9 +88,9 @@ py -3.11 -m mod_optimizer "D:\Mods\MyMod" --zstd-preview --output "D:\Temp\MyMod
 
 따라서 전용 런타임은 .buf.zst / .ib.zst를 메모리에서 풀어 기존 버퍼 생성 경로에 전달하고, .dds.zst는 메모리에서 원래 DDS 바이트로 복원한 뒤 DirectXTK 메모리 로더에 전달하도록 설계합니다.
 
-현재 XXMI DLL C++ 패치, 빌드, 실제 게임 테스트는 아직 완료되지 않았습니다. 자세한 변경 지점은 [docs/XXMI_RUNTIME_INTEGRATION.md](docs/XXMI_RUNTIME_INTEGRATION.md)를 참고하세요.
+C++ 패치 스크립트는 scripts/apply_xxmi_zstd_patch.ps1에 있으며, .github/workflows/xxmi-runtime-build.yml이 Windows에서 원본 소스를 패치하고 Release x64 DLL을 빌드합니다. 빌드 성공과 실제 게임 테스트 결과는 구분해서 확인해야 합니다. 자세한 내용은 [docs/XXMI_RUNTIME_INTEGRATION.md](docs/XXMI_RUNTIME_INTEGRATION.md)를 참고하세요.
 
-참고한 upstream: https://github.com/Weroxig/XXMI-Libs-Package (기준 커밋은 연동 설계 문서에 기록되어 있습니다). upstream 코드는 GPL-3.0이므로 수정 DLL을 배포할 때 해당 라이선스 조건을 따라야 합니다.
+기준 upstream: https://github.com/SpectrumQT/XXMI-Libs-Package, v1.4.4 커밋 78849a075731366c6e302353adff16bfcf23cf74. upstream은 GPL-3.0이므로 수정 DLL을 배포할 때 해당 라이선스 조건을 따라야 합니다.
 
 ## 미참조 후보 복사본
 
@@ -112,9 +112,9 @@ GitHub Actions의 Windows build workflow는 PR에서도 테스트와 실행 파�
 
 ## 현재 구현되지 않은 기능
 
-- .zst 자산을 기존 XXMI/3DMigoto DLL에서 직접 읽는 실제 C++ 패치
-- C++ 런타임의 Zstandard 메모리 복원과 Direct3D 텍스처/버퍼 생성
-- 수정 DLL의 Windows 빌드 및 설치 테스트
-- 실제 게임에서 압축 모드의 화면 품질과 안정성 테스트
+- 패치 DLL의 Windows 빌드 검증과 실제 빌드 산출물 확인
+- 게임에서 .buf.zst / .ib.zst / .vb.zst 로딩 검증
+- BC7 DDS 등 다양한 텍스처의 화면 품질·밉맵·색 공간 비교
+- 로딩 시간과 메모리 사용량 측정
 
 개발 순서는 docs/ROADMAP.md를 참고하세요.
