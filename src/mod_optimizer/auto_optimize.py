@@ -127,6 +127,11 @@ def optimize_mods_folder(
         or summary["mods_cancelled"] > 0
         or summary["mods_succeeded"] != summary["mods_total"]
     ):
+        shutil.rmtree(output_root / "Overlay", ignore_errors=True)
+        batch["install_tree"] = None
+        for mod in batch["mods"]:
+            mod["output"] = None
+        _write_batch_reports(output_root, batch)
         return {
             "status": "incomplete",
             "mods_root": str(root),
@@ -137,6 +142,11 @@ def optimize_mods_folder(
         }
 
     if summary["changed_files"] <= 0:
+        shutil.rmtree(output_root / "Overlay", ignore_errors=True)
+        batch["install_tree"] = None
+        for mod in batch["mods"]:
+            mod["output"] = None
+        _write_batch_reports(output_root, batch)
         return {
             "status": "no_changes",
             "mods_root": str(root),
