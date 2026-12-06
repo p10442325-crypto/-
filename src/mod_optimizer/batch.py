@@ -185,9 +185,9 @@ def run_batch(
     output_root.mkdir(parents=False, exist_ok=False)
     install_tree = output_root / "Mods" if action == "runtime" else None
     preview_tree = output_root / "Preview" if action == "preview" else None
+    # Do not pre-create the tree: when the selected parent is itself a mod,
+    # its overlay target is the tree root and must not already exist.
     batch_tree = install_tree or preview_tree
-    if batch_tree is not None:
-        batch_tree.mkdir()
 
     totals = {
         "mods_total": len(roots), "mods_succeeded": 0, "mods_failed": 0, "mods_cancelled": 0,
