@@ -290,6 +290,15 @@ $numstat = & git -C $RepositoryRoot diff --numstat -- "DirectX11/CommandList.cpp
 if ($LASTEXITCODE -ne 0 -or !$numstat) {
     throw "Could not verify the patched CommandList.cpp diff."
 }
+$crlf = ([char]13).ToString() + ([char]10).ToString()
+$lf = ([char]10).ToString()
+$originalCrlf = ([regex]::Matches($cppOriginal, "\r\n")).Count
+$originalLfOnly = ([regex]::Matches($cppOriginal, "(?<!\r)\n")).Count
+$updatedCrlf = ([regex]::Matches($cpp, "\r\n")).Count
+$updatedLfOnly = ([regex]::Matches($cpp, "(?<!\r)\n")).Count
+$autocrlf = & git -C $RepositoryRoot config --get core.autocrlf
+Write-Host "CommandList.cpp numstat: $numstat"
+Write-Host "Line endings original CRLF=$originalCrlf LF=$originalLfOnly; updated CRLF=$updatedCrlf LF=$updatedLfOnly; core.autocrlf=$autocrlf"
 $counts = ($numstat -split "\s+")
 if ($counts.Count -lt 2 -or [int]$counts[0] + [int]$counts[1] -gt 500) {
     throw "The patch changed too many CommandList.cpp lines. Check line endings and source revision."
