@@ -129,13 +129,12 @@ GUI는 모드 폴더 안의 INI에서 정적 filename 참조를 찾지 못한 DD
 .\scripts\build_windows.ps1
 ~~~
 
-성공하면 dist\3DMigotoModOptimizer.exe가 생성됩니다.
+성공하면 dist\XXMIModOptimizer.exe가 생성됩니다.
 
-GitHub Actions의 Windows build workflow는 PR에서도 테스트와 실행 파일 빌드를 수행합니다. 수동 실행 또는 v* 태그로도 빌드할 수 있으며, 실행 파일 아티팩트는 30일 동안 보관됩니다.
+GitHub Actions의 Windows build workflow는 PR에서도 테스트와 실행 파일 빌드를 수행합니다. 현재 실행 파일 이름은 `XXMIModOptimizer.exe`이며, 실행 파일 아티팩트는 30일 동안 보관됩니다.
 
-## 현재 구현되지 않은 기능
+## 현재 검증이 남은 기능
 
-- 패치 DLL의 Windows Release x64 컴파일 및 빌드 산출물 생성 확인 완료
 - GIMI / SRMI / ZZMI 각각에서 .dds.zst / .buf.zst / .ib.zst / .vb.zst 로딩 검증
 - XXMI Launcher의 DLL 배포, 무결성 검사, 업데이트/복구 동작과의 호환성 검증
 - BC7 DDS 등 다양한 텍스처의 화면 품질·밉맵·색 공간 비교
