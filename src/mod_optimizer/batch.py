@@ -225,7 +225,6 @@ def run_batch(
                 output_mod,
                 level=level,
                 progress_callback=report_file_progress,
-                overlay_only=True
             )
 
             manifest = result["manifest"]
