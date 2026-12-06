@@ -27,6 +27,43 @@ def _new_output_root(mods_root: Path) -> Path:
     return candidate
 
 
+def _tree_shape(root: Path) -> dict[str, tuple]:
+    """Inventory every relative directory, file size and symlink target."""
+    inventory: dict[str, tuple] = {}
+    for path in root.rglob("*"):
+        relative = path.relative_to(root).as_posix()
+        if path.is_symlink():
+            inventory[relative] = ("symlink", path.readlink().as_posix())
+        elif path.is_dir():
+            inventory[relative] = ("directory",)
+        elif path.is_file():
+            inventory[relative] = ("file", path.stat().st_size)
+    return inventory
+
+
+def _verify_full_copy(source: Path, candidate: Path) -> None:
+    source_shape = _tree_shape(source)
+    candidate_shape = _tree_shape(candidate)
+    if source_shape != candidate_shape:
+        missing = sorted(set(source_shape) - set(candidate_shape))
+        extra = sorted(set(candidate_shape) - set(source_shape))
+        changed = sorted(
+            key for key in set(source_shape) & set(candidate_shape)
+            if source_shape[key] != candidate_shape[key]
+        )
+        details = []
+        if missing:
+            details.append("누락: " + ", ".join(missing[:8]))
+        if extra:
+            details.append("추가: " + ", ".join(extra[:8]))
+        if changed:
+            details.append("형식/크기 불일치: " + ", ".join(changed[:8]))
+        raise AutoOptimizeError(
+            "원본 Mods 폴더를 동일한 구조로 복사하지 못해 최적화를 중단했습니다. "
+            + " / ".join(details)
+        )
+
+
 def _write_batch_reports(output_root: Path, batch: dict) -> None:
     report_path = output_root / "batch-report.json"
     report_path.write_text(
@@ -117,6 +154,7 @@ def optimize_mods_folder(
         # Keep all original folders, files, names, casing and metadata. Symlinks
         # are copied as links rather than followed into external locations.
         shutil.copytree(root, candidate, symlinks=True, copy_function=shutil.copy2)
+        _verify_full_copy(root, candidate)
 
         if progress_callback:
             progress_callback(0, 1, str(candidate), "applying_changes_to_copy")
