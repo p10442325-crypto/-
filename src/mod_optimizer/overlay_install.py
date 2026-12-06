@@ -124,9 +124,17 @@ def install_runtime_overlay(
         )
     layout_root = Path(layout_value)
 
-    install_tree = batch / "Mods"
-    if not install_tree.is_dir() or install_tree.is_symlink():
-        raise OverlayInstallError("배치 결과의 Mods 변경분 폴더를 찾지 못했습니다.")
+    install_tree_value = report.get("install_tree")
+    install_tree = Path(install_tree_value) if install_tree_value else batch / "Mods"
+    if install_tree.is_symlink():
+        raise OverlayInstallError("배치 변경분 폴더가 심볼릭 링크일 수 없습니다.")
+    try:
+        install_tree = install_tree.resolve(strict=True)
+        install_tree.relative_to(batch)
+    except (OSError, ValueError) as exc:
+        raise OverlayInstallError("배치 변경분 폴더가 결과 폴더 바깥에 있거나 존재하지 않습니다.") from exc
+    if not install_tree.is_dir():
+        raise OverlayInstallError("배치 결과의 변경분 폴더를 찾지 못했습니다.")
 
     operations: list[tuple[Path, Path, str]] = []
     required_checked = 0
