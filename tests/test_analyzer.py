@@ -85,13 +85,17 @@ class AnalyzerTests(unittest.TestCase):
             report = analyze_directory(source)
             result = create_clean_copy(report, base / "cleaned", {"unused.dds"})
 
-            self.assertTrue((source / "unused.dds").is_file(), "source must never be modified")
-            self.assertTrue((result_path := Path(result.output)).is_dir())
+            self.assertTrue((source / "unused.dds").is_file())
+            result_path = Path(result.output)
+            self.assertTrue(result_path.is_dir())
             self.assertTrue((result_path / "mod.ini").is_file())
             self.assertTrue((result_path / "used.dds").is_file())
             self.assertFalse((result_path / "unused.dds").exists())
             self.assertEqual(result.removed_bytes, len(b"candidate"))
-            self.assertEqual(result.copied_bytes, len(b"used") + (source / "mod.ini").stat().st_size)
+            self.assertEqual(
+                result.copied_bytes,
+                len(b"used") + (source / "mod.ini").stat().st_size,
+            )
 
     def test_clean_copy_rejects_referenced_files(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -122,6 +126,29 @@ class AnalyzerTests(unittest.TestCase):
 
             with self.assertRaises(ValueError):
                 create_clean_copy(report, source / "cleaned", {"unused.dds"})
+
+    def test_clean_copy_rejects_stale_ini_analysis(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            source = base / "sample_mod"
+            source.mkdir()
+            ini = source / "mod.ini"
+            ini.write_text(
+                "[ResourceA]\nfilename = used.dds\n",
+                encoding="utf-8",
+            )
+            (source / "used.dds").write_bytes(b"used")
+            (source / "unused.dds").write_bytes(b"candidate")
+            report = analyze_directory(source)
+
+            ini.write_text(
+                "[ResourceA]\nfilename = used.dds\n"
+                "[ResourceB]\nfilename = unused.dds\n",
+                encoding="utf-8",
+            )
+
+            with self.assertRaises(ValueError):
+                create_clean_copy(report, base / "cleaned", {"unused.dds"})
 
 
 if __name__ == "__main__":

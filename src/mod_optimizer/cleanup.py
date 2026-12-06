@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import os
+import shutil
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-from .analyzer import PAYLOAD_EXTENSIONS, ScanReport
+from .analyzer import PAYLOAD_EXTENSIONS, ScanReport, analyze_directory
 
 
 @dataclass
@@ -26,9 +27,8 @@ def create_clean_copy(
 ) -> CleanCopyResult:
     """Create a separate copy, omitting only explicitly selected INI-unreferenced assets.
 
-    The source folder is never modified. The output must be a new sibling/outside
-    directory. This is a conservative convenience feature, not proof that a file
-    is unused at runtime: external loaders and dynamic references may exist.
+    The source folder is never modified. The output must be a new directory outside
+    the source. A fresh scan rejects stale analysis results before copying.
     """
     source = Path(report.root).resolve(strict=True)
     if not source.is_dir():
@@ -61,12 +61,31 @@ def create_clean_copy(
             + ", ".join(unsafe)
         )
 
-    # Validate every source path before creating the output directory.
+    # Re-scan without hashes so changed files or INI references invalidate the
+    # user's selection instead of silently creating a copy from stale analysis.
+    current_report = analyze_directory(source, hash_duplicates=False)
+    current_records = {record.path: record for record in current_report.files}
+    if set(current_records) != set(records):
+        raise ValueError("분석 후 파일 목록이 바뀌었습니다. 다시 분석한 뒤 복사해주세요.")
+
+    changed = sorted(
+        path
+        for path, current in current_records.items()
+        if current.size_bytes != records[path].size_bytes
+        or current.reference_status != records[path].reference_status
+    )
+    if changed:
+        raise ValueError(
+            "분석 후 파일 크기 또는 INI 참조가 바뀌었습니다. 다시 분석해주세요: "
+            + ", ".join(changed[:10])
+        )
+
     source_files: list[tuple[str, Path, int]] = []
-    for relative, record in records.items():
+    for relative, record in current_records.items():
         rel_path = PurePosixPath(relative)
         if rel_path.is_absolute() or ".." in rel_path.parts:
             raise ValueError(f"잘못된 상대 경로가 분석 보고서에 있습니다: {relative}")
+
         candidate = source.joinpath(*rel_path.parts)
         resolved = candidate.resolve(strict=True)
         try:
@@ -92,8 +111,6 @@ def create_clean_copy(
             rel_path = PurePosixPath(relative)
             destination = stage.joinpath(*rel_path.parts)
             destination.parent.mkdir(parents=True, exist_ok=True)
-            # copy2 preserves timestamps and file metadata where supported.
-            import shutil
             shutil.copy2(source_file, destination)
             copied_bytes += destination.stat().st_size
             copied_files += 1
@@ -101,7 +118,6 @@ def create_clean_copy(
         # Atomic rename on the same filesystem. Never overwrite an existing folder.
         os.rename(stage, output)
     except Exception:
-        import shutil
         shutil.rmtree(stage, ignore_errors=True)
         raise
 
