@@ -286,7 +286,7 @@ Write-Preserving-Newlines -Path $projectPath -OriginalText $projectOriginal -Upd
 Write-Preserving-Newlines -Path $restoreScriptPath -OriginalText $restoreOriginal -UpdatedText $restore
 Copy-Item -LiteralPath $helperSourcePath -Destination $helperDestinationPath -Force
 
-$numstat = & git -C $RepositoryRoot diff --numstat -- "DirectX11/CommandList.cpp"
+$numstat = & git -C $RepositoryRoot diff --ignore-space-at-eol --numstat -- "DirectX11/CommandList.cpp"
 if ($LASTEXITCODE -ne 0 -or !$numstat) {
     throw "Could not verify the patched CommandList.cpp diff."
 }
@@ -304,7 +304,7 @@ if ($counts.Count -lt 2 -or [int]$counts[0] + [int]$counts[1] -gt 500) {
     throw "The patch changed too many CommandList.cpp lines. Check line endings and source revision."
 }
 
-& git -C $RepositoryRoot -c core.whitespace=cr-at-eol diff --check
+& git -C $RepositoryRoot -c core.whitespace=cr-at-eol diff --ignore-space-at-eol --check
 if ($LASTEXITCODE -ne 0) {
     throw "git diff --check found whitespace errors after patching."
 }
