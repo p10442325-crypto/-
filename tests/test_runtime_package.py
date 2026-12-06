@@ -186,8 +186,8 @@ class RuntimePackageTests(unittest.TestCase):
             payload = b"mesh-data-pattern-0123456789" * 12000
             (source / "Mesh.buf").write_bytes(payload)
             (source / "Mod.ini").write_text(
-                "[Texture]\\nfilename = textures/Face.png\\n"
-                "[Mesh]\\nfilename = Mesh.buf\\n",
+                "[Texture]\nfilename = textures/Face.png\n"
+                "[Mesh]\nfilename = Mesh.buf\n",
                 encoding="utf-8",
             )
 
