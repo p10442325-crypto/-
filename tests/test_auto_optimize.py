@@ -121,6 +121,9 @@ class AutoOptimizeTests(unittest.TestCase):
             self.assertEqual(result["status"], "incomplete")
             self.assertIsNone(result["deployment"])
             self.assertIsNone(result["candidate_mods"])
+            self.assertIsNone(result["batch"]["install_tree"])
+            self.assertFalse((Path(result["output_root"]) / "Overlay").exists())
+            self.assertTrue((Path(result["output_root"]) / "batch-report.json").is_file())
             install.assert_not_called()
             self.assertEqual(
                 (mod / "Mod.ini").read_text(encoding="utf-8"),
