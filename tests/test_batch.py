@@ -111,11 +111,11 @@ class BatchTests(unittest.TestCase):
                 )
 
             install_tree = output / "Mods"
-            self.assertEqual(Path(result["install_tree"]), install_tree)
+            self.assertTrue(Path(result["install_tree"]).samefile(install_tree))
             self.assertTrue((install_tree / "CharacterA" / "mod.ini").is_file())
             self.assertTrue((install_tree / "Collection" / "CharacterB" / "mod.ini").is_file())
-            self.assertEqual(Path(result["mods"][0]["output"]), install_tree / "CharacterA")
-            self.assertEqual(Path(result["mods"][1]["output"]), install_tree / "Collection" / "CharacterB")
+            self.assertTrue(Path(result["mods"][0]["output"]).samefile(install_tree / "CharacterA"))
+            self.assertTrue(Path(result["mods"][1]["output"]).samefile(install_tree / "Collection" / "CharacterB"))
             self.assertTrue((output / "batch-report.json").is_file())
             self.assertTrue((output / "batch-report.csv").is_file())
             self.assertTrue((first / "used.dds").is_file())
