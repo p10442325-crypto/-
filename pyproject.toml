@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "xxmi-mod-optimizer"
-version = "0.5.0a1"
-description = "XXMI mod analyzer and experimental lossless Zstandard runtime package builder for GIMI, SRMI, and ZZMI"
+version = "0.6.0a1"
+description = "One-click safe Mods folder copy optimizer for XXMI with lossless Zstandard resources"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
