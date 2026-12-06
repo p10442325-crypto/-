@@ -16,7 +16,8 @@ BATCH_ACTIONS = {"analyze", "preview", "runtime"}
 CSV_FIELDS = (
     "index", "name", "source", "status", "file_count", "ini_count",
     "original_bytes", "output_bytes", "saved_bytes", "saved_percent",
-    "compressed_files", "raw_fallback_files", "diagnostics_count", "error",
+    "compressed_files", "raw_fallback_files", "compressed_input_bytes",
+    "compressed_stored_bytes", "changed_files", "manifest", "diagnostics_count", "error",
 )
 
 
@@ -195,7 +196,7 @@ def run_batch(
         "saved_bytes": None if action == "analyze" else 0,
         "saved_percent": None, "compressed_files": 0, "raw_fallback_files": 0,
         "compressed_input_bytes": 0, "compressed_stored_bytes": 0,
-        "changed_files": 0,
+        "referenced_payload_stored_bytes": 0, "changed_files": 0,
     }
     remove_original_paths: list[str] = []
     mods: list[dict] = []
@@ -297,7 +298,8 @@ def run_batch(
                         + result["runtime_limit_fallback_files"]
                     ),
                     "compressed_input_bytes": result["compressed_input_bytes"],
-                    "compressed_stored_bytes": result["static_ini_referenced_payload_stored_bytes"],
+                    "compressed_stored_bytes": result["compressed_stored_bytes"],
+                    "referenced_payload_stored_bytes": result["static_ini_referenced_payload_stored_bytes"],
                     "changed_files": len(manifest.get("overlay_files", [])),
                     "manifest": str(manifest_path),
                     "source_files_to_remove": manifest.get("source_files_to_remove", []),
@@ -317,6 +319,7 @@ def run_batch(
             totals["raw_fallback_files"] += row["raw_fallback_files"]
             totals["compressed_input_bytes"] += row.get("compressed_input_bytes", 0)
             totals["compressed_stored_bytes"] += row.get("compressed_stored_bytes", 0)
+            totals["referenced_payload_stored_bytes"] += row.get("referenced_payload_stored_bytes", 0)
             totals["changed_files"] += row.get("changed_files", 0)
             if row["output_bytes"] is not None:
                 totals["output_bytes"] += row["output_bytes"]
