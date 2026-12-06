@@ -13,6 +13,7 @@ from .analyzer import PAYLOAD_EXTENSIONS, ScanReport, analyze_directory
 from .ini_parser import rewrite_ini_file_for_zstd
 
 CHUNK_SIZE = 1024 * 1024
+MAX_RUNTIME_RESOURCE_BYTES = 512 * 1024 * 1024
 
 
 class RuntimePackageError(RuntimeError):
@@ -140,6 +141,7 @@ def create_runtime_candidate(
     compressed_count = 0
     raw_fallback_count = 0
     unreferenced_payload_count = 0
+    runtime_limit_fallback_count = 0
     processed = 0
 
     try:
@@ -181,73 +183,94 @@ def create_runtime_candidate(
                     )
                 else:
                     compressed_input_bytes += record.size_bytes
-                    compressed_relative = PurePosixPath(relative + ".zst")
-                    compressed_path = stage.joinpath(*compressed_relative.parts)
-                    compressed_path.parent.mkdir(parents=True, exist_ok=True)
-
-                    source_stat_before = source_file.stat()
-                    source_hash_before = _sha256(source_file)
-
-                    with source_file.open("rb") as source_stream:
-                        with compressed_path.open("wb") as compressed_stream:
-                            with compressor.stream_writer(
-                                compressed_stream,
-                                size=record.size_bytes,
-                                closefd=False,
-                            ) as writer:
-                                while chunk := source_stream.read(CHUNK_SIZE):
-                                    writer.write(chunk)
-
-                    source_stat_after = source_file.stat()
-                    source_hash_after = _sha256(source_file)
-                    if (
-                        source_stat_before.st_size != source_stat_after.st_size
-                        or source_stat_before.st_mtime_ns != source_stat_after.st_mtime_ns
-                        or source_hash_before != source_hash_after
-                    ):
-                        raise RuntimePackageError(
-                            f"압축 중 원본 파일이 변경되었습니다: {relative}"
+                    if record.size_bytes > MAX_RUNTIME_RESOURCE_BYTES:
+                        destination = stage.joinpath(*rel_path.parts)
+                        destination.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(source_file, destination)
+                        stored_bytes = destination.stat().st_size
+                        payload_stored_bytes += stored_bytes
+                        referenced_payload_stored_bytes += stored_bytes
+                        runtime_limit_fallback_count += 1
+                        resource_rows.append(
+                            {
+                                "source_path": relative,
+                                "stored_path": relative,
+                                "codec": "raw_runtime_limit",
+                                "source_bytes": record.size_bytes,
+                                "stored_bytes": stored_bytes,
+                                "sha256": _sha256(source_file),
+                                "restored_and_verified": True,
+                                "note": "원본 크기가 커스텀 런타임의 512 MiB 복원 한도를 초과하여 압축하지 않음",
+                            }
                         )
-
-                    restored_size, restored_hash = _restore_and_hash(
-                        compressed_path, zstandard_module
-                    )
-                    if restored_size != record.size_bytes or restored_hash != source_hash_before:
-                        raise RuntimePackageError(
-                            f"무손실 복원 검증에 실패했습니다: {relative}"
-                        )
-
-                    compressed_size = compressed_path.stat().st_size
-                    if compressed_size < record.size_bytes:
-                        stored_path = compressed_relative.as_posix()
-                        stored_size = compressed_size
-                        codec = "zstd"
-                        compressed_relative_paths.add(relative)
-                        compressed_count += 1
-                        compressed_stored_bytes += stored_size
                     else:
-                        compressed_path.unlink()
-                        raw_path = stage.joinpath(*rel_path.parts)
-                        raw_path.parent.mkdir(parents=True, exist_ok=True)
-                        shutil.copy2(source_file, raw_path)
-                        stored_path = relative
-                        stored_size = raw_path.stat().st_size
-                        codec = "raw_not_smaller"
-                        raw_fallback_count += 1
+                        compressed_relative = PurePosixPath(relative + ".zst")
+                        compressed_path = stage.joinpath(*compressed_relative.parts)
+                        compressed_path.parent.mkdir(parents=True, exist_ok=True)
 
-                    payload_stored_bytes += stored_size
-                    referenced_payload_stored_bytes += stored_size
-                    resource_rows.append(
-                        {
-                            "source_path": relative,
-                            "stored_path": stored_path,
-                            "codec": codec,
-                            "source_bytes": record.size_bytes,
-                            "stored_bytes": stored_size,
-                            "sha256": source_hash_before,
-                            "restored_and_verified": True,
-                        }
-                    )
+                        source_stat_before = source_file.stat()
+                        source_hash_before = _sha256(source_file)
+
+                        with source_file.open("rb") as source_stream:
+                            with compressed_path.open("wb") as compressed_stream:
+                                with compressor.stream_writer(
+                                    compressed_stream,
+                                    size=record.size_bytes,
+                                    closefd=False,
+                                ) as writer:
+                                    while chunk := source_stream.read(CHUNK_SIZE):
+                                        writer.write(chunk)
+
+                        source_stat_after = source_file.stat()
+                        source_hash_after = _sha256(source_file)
+                        if (
+                            source_stat_before.st_size != source_stat_after.st_size
+                            or source_stat_before.st_mtime_ns != source_stat_after.st_mtime_ns
+                            or source_hash_before != source_hash_after
+                        ):
+                            raise RuntimePackageError(
+                                f"압축 중 원본 파일이 변경되었습니다: {relative}"
+                            )
+
+                        restored_size, restored_hash = _restore_and_hash(
+                            compressed_path, zstandard_module
+                        )
+                        if restored_size != record.size_bytes or restored_hash != source_hash_before:
+                            raise RuntimePackageError(
+                                f"무손실 복원 검증에 실패했습니다: {relative}"
+                            )
+
+                        compressed_size = compressed_path.stat().st_size
+                        if compressed_size < record.size_bytes:
+                            stored_path = compressed_relative.as_posix()
+                            stored_size = compressed_size
+                            codec = "zstd"
+                            compressed_relative_paths.add(relative)
+                            compressed_count += 1
+                            compressed_stored_bytes += stored_size
+                        else:
+                            compressed_path.unlink()
+                            raw_path = stage.joinpath(*rel_path.parts)
+                            raw_path.parent.mkdir(parents=True, exist_ok=True)
+                            shutil.copy2(source_file, raw_path)
+                            stored_path = relative
+                            stored_size = raw_path.stat().st_size
+                            codec = "raw_not_smaller"
+                            raw_fallback_count += 1
+
+                        payload_stored_bytes += stored_size
+                        referenced_payload_stored_bytes += stored_size
+                        resource_rows.append(
+                            {
+                                "source_path": relative,
+                                "stored_path": stored_path,
+                                "codec": codec,
+                                "source_bytes": record.size_bytes,
+                                "stored_bytes": stored_size,
+                                "sha256": source_hash_before,
+                                "restored_and_verified": True,
+                            }
+                        )
             else:
                 destination = stage.joinpath(*rel_path.parts)
                 destination.parent.mkdir(parents=True, exist_ok=True)
@@ -304,6 +327,7 @@ def create_runtime_candidate(
             "installable_by_stock_3dmigoto": False,
             "runtime_source_repository": "https://github.com/SpectrumQT/XXMI-Libs-Package",
             "runtime_source_commit": "78849a075731366c6e302353adff16bfcf23cf74",
+            "runtime_max_resource_bytes": MAX_RUNTIME_RESOURCE_BYTES,
             "source": str(source),
             "original_bytes": total_original_bytes,
             "payload_input_bytes": payload_input_bytes,
@@ -321,6 +345,7 @@ def create_runtime_candidate(
             "compressed_files": compressed_count,
             "raw_fallback_files": raw_fallback_count,
             "unreferenced_payload_files_left_raw": unreferenced_payload_count,
+            "runtime_limit_fallback_files": runtime_limit_fallback_count,
             "notice_bytes": notice_path.stat().st_size,
             "resources": resource_rows,
             "ini_files": ini_rows,
