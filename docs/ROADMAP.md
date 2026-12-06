@@ -58,6 +58,7 @@
 - [x] Write per-mod result rows and aggregate CSV/JSON summaries (input/output bytes, savings, compressed/raw counts, diagnostics, failures); compressed package actions retain their own manifests.
 - [x] Use indexed output names, reject overlapping source roots and existing/overlapping output folders; never modify source mods.
 - [x] Add GUI parent-folder discovery, operation selection, per-mod progress, and between-mod cancellation.
+- [x] Consolidate batch preview/runtime outputs into one `Mods` folder that preserves the source directory layout, so the user copies one tree instead of moving each mod result separately.
 - [ ] Add GUI manual multi-select, dry-run, and restart/resume support.
 - [x] Embed runtime build metadata: upstream repository and exact commit, patch version, architecture/configuration, optimizer commit, DLL SHA-256.
 - [x] Compare candidate/runtime manifests and DLL SHA-256; fail closed on unknown or mismatched runtime before manual activation.
