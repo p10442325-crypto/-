@@ -20,23 +20,44 @@ class RuntimePackageError(RuntimeError):
     """Raised when a custom-runtime candidate cannot be created safely."""
 
 
-def _sha256(path: Path) -> str:
+def _sha256(
+    path: Path,
+    progress_callback: Callable[[int], None] | None = None,
+) -> str:
     digest = hashlib.sha256()
+    total = 0
+    next_report = 16 * CHUNK_SIZE
     with path.open("rb") as stream:
         while chunk := stream.read(CHUNK_SIZE):
             digest.update(chunk)
+            total += len(chunk)
+            if progress_callback and total >= next_report:
+                progress_callback(total)
+                next_report += 16 * CHUNK_SIZE
+    if progress_callback:
+        progress_callback(total)
     return digest.hexdigest()
 
 
-def _restore_and_hash(path: Path, zstandard_module) -> tuple[int, str]:
+def _restore_and_hash(
+    path: Path,
+    zstandard_module,
+    progress_callback: Callable[[int], None] | None = None,
+) -> tuple[int, str]:
     digest = hashlib.sha256()
     total = 0
+    next_report = 16 * CHUNK_SIZE
     decompressor = zstandard_module.ZstdDecompressor()
     with path.open("rb") as compressed_file:
         with decompressor.stream_reader(compressed_file) as reader:
             while chunk := reader.read(CHUNK_SIZE):
                 digest.update(chunk)
                 total += len(chunk)
+                if progress_callback and total >= next_report:
+                    progress_callback(total)
+                    next_report += 16 * CHUNK_SIZE
+    if progress_callback:
+        progress_callback(total)
     return total, digest.hexdigest()
 
 
@@ -166,7 +187,7 @@ def create_runtime_candidate(
         for relative, source_file, record in source_files:
             rel_path = PurePosixPath(relative)
             if progress_callback:
-                progress_callback(processed, total_progress, relative)
+                progress_callback(processed + 1, total_progress, f"준비: {relative}")
             if record.extension == ".ini":
                 ini_sources.append((relative, source_file))
                 processed += 1
@@ -176,6 +197,18 @@ def create_runtime_candidate(
 
             if record.extension in PAYLOAD_EXTENSIONS:
                 payload_input_bytes += record.size_bytes
+
+                def report_bytes(phase: str) -> Callable[[int], None] | None:
+                    if not progress_callback:
+                        return None
+                    def callback(done: int) -> None:
+                        progress_callback(
+                            processed + 1,
+                            total_progress,
+                            f"{phase}: {relative} ({done / (1024 * 1024):,.1f} / "
+                            f"{record.size_bytes / (1024 * 1024):,.1f} MiB)",
+                        )
+                    return callback
 
                 # Do not infer runtime usage from static analysis alone.
                 # Keep unreferenced candidates untouched in the candidate folder.
@@ -202,7 +235,7 @@ def create_runtime_candidate(
                             "codec": "raw_unreferenced",
                             "source_bytes": record.size_bytes,
                             "stored_bytes": stored_bytes,
-                            "sha256": _sha256(source_file),
+                            "sha256": _sha256(source_file, report_bytes("원본 확인")),
                             "restored_and_verified": True,
                             "note": "정적 INI 참조가 없어 안전을 위해 압축하지 않음",
                         }
@@ -231,7 +264,7 @@ def create_runtime_candidate(
                                 "codec": "raw_runtime_limit",
                                 "source_bytes": record.size_bytes,
                                 "stored_bytes": stored_bytes,
-                                "sha256": _sha256(source_file),
+                                "sha256": _sha256(source_file, report_bytes("원본 확인")),
                                 "restored_and_verified": True,
                                 "note": "원본 크기가 커스텀 런타임의 512 MiB 복원 한도를 초과하여 압축하지 않음",
                             }
@@ -242,8 +275,10 @@ def create_runtime_candidate(
                         compressed_path.parent.mkdir(parents=True, exist_ok=True)
 
                         source_stat_before = source_file.stat()
-                        source_hash_before = _sha256(source_file)
+                        source_hash_before = _sha256(source_file, report_bytes("원본 해시"))
 
+                        bytes_compressed = 0
+                        next_compress_report = 16 * CHUNK_SIZE
                         with source_file.open("rb") as source_stream:
                             with compressed_path.open("wb") as compressed_stream:
                                 with compressor.stream_writer(
@@ -253,9 +288,18 @@ def create_runtime_candidate(
                                 ) as writer:
                                     while chunk := source_stream.read(CHUNK_SIZE):
                                         writer.write(chunk)
+                                        bytes_compressed += len(chunk)
+                                        if progress_callback and bytes_compressed >= next_compress_report:
+                                            progress_callback(
+                                                processed + 1,
+                                                total_progress,
+                                                f"압축 중: {relative} ({bytes_compressed / (1024 * 1024):,.1f} / "
+                                                f"{record.size_bytes / (1024 * 1024):,.1f} MiB)",
+                                            )
+                                            next_compress_report += 16 * CHUNK_SIZE
 
                         source_stat_after = source_file.stat()
-                        source_hash_after = _sha256(source_file)
+                        source_hash_after = _sha256(source_file, report_bytes("원본 재확인"))
                         if (
                             source_stat_before.st_size != source_stat_after.st_size
                             or source_stat_before.st_mtime_ns != source_stat_after.st_mtime_ns
@@ -266,7 +310,9 @@ def create_runtime_candidate(
                             )
 
                         restored_size, restored_hash = _restore_and_hash(
-                            compressed_path, zstandard_module
+                            compressed_path,
+                            zstandard_module,
+                            report_bytes("압축 복원 검증"),
                         )
                         if restored_size != record.size_bytes or restored_hash != source_hash_before:
                             raise RuntimePackageError(
@@ -325,6 +371,8 @@ def create_runtime_candidate(
         # Rewrite only the INI entries that have a successfully compressed,
         # smaller payload. Paths, comments, line endings and encodings are kept.
         for relative, source_file in ini_sources:
+            if progress_callback:
+                progress_callback(processed + 1, total_progress, f"INI 변경 검사: {relative}")
             destination = stage.joinpath(*PurePosixPath(relative).parts)
             rewritten = rewrite_ini_file_for_zstd(
                 source_file,
