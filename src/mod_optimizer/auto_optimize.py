@@ -143,6 +143,7 @@ def optimize_mods_folder(
         summary["mods_failed"] > 0
         or summary["mods_cancelled"] > 0
         or summary["mods_succeeded"] != summary["mods_total"]
+        or (cancel_event is not None and cancel_event.is_set())
     ):
         shutil.rmtree(output_root / "Overlay", ignore_errors=True)
         batch["install_tree"] = None
