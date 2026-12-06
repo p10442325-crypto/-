@@ -165,6 +165,7 @@ def create_runtime_candidate(
                     payload_stored_bytes += stored_bytes
                     unreferenced_payload_bytes += record.size_bytes
                     unreferenced_payload_stored_bytes += stored_bytes
+                    unreferenced_payload_count += 1
                     resource_rows.append(
                         {
                             "source_path": relative,
