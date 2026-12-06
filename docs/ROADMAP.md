@@ -58,7 +58,9 @@
 - [x] Write per-mod result rows and aggregate CSV/JSON summaries (input/output bytes, savings, compressed/raw counts, diagnostics, failures); compressed package actions retain their own manifests.
 - [x] Use indexed output names, reject overlapping source roots and existing/overlapping output folders; never modify source mods.
 - [x] Add GUI parent-folder discovery, operation selection, per-mod progress, and between-mod cancellation.
-- [x] Consolidate batch preview/runtime outputs into one `Mods` folder that preserves the source directory layout, so the user copies one tree instead of moving each mod result separately.
+- [x] Runtime batch emits a delta overlay containing only changed INIs and newly compressed payloads, preserving relative paths; it never asks the user to replace the whole game Mods folder.
+- [x] Keep preview output separate from install-oriented output; preview is explicitly non-installable.
+- [x] Show file-level batch progress during preview/runtime packaging and include DDS / BUF / IB / VB resource-type labels.
 - [ ] Add GUI manual multi-select, dry-run, and restart/resume support.
 - [x] Embed runtime build metadata: upstream repository and exact commit, patch version, architecture/configuration, optimizer commit, DLL SHA-256.
 - [x] Compare candidate/runtime manifests and DLL SHA-256; fail closed on unknown or mismatched runtime before manual activation.
