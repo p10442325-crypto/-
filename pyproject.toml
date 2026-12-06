@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "xxmi-mod-optimizer"
+version = "0.6.0a1"
+description = "One-click safe Mods folder copy optimizer for XXMI with lossless Zstandard resources"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+authors = [{ name = "Mod Optimizer contributors" }]
+dependencies = [
+    "zstandard>=0.23",
+]
+
+[project.scripts]
+mod-optimizer = "mod_optimizer.gui:run_gui"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]

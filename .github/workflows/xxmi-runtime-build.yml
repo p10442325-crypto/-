@@ -1,0 +1,103 @@
+name: XXMI Zstandard runtime build
+
+on:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xxmi-zstd-runtime-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  patch-and-build:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout optimizer
+        uses: actions/checkout@v4
+
+      - name: Checkout pinned XXMI source
+        uses: actions/checkout@v4
+        with:
+          repository: SpectrumQT/XXMI-Libs-Package
+          ref: 78849a075731366c6e302353adff16bfcf23cf74
+          path: xxmi
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v3
+        with:
+          vs-version: "17.0"
+
+      - name: Apply Zstandard runtime patch
+        shell: pwsh
+        run: ./scripts/apply_xxmi_zstd_patch.ps1 -XxmiPath "${{ github.workspace }}/xxmi"
+
+      - name: Restore XXMI native dependencies
+        shell: pwsh
+        env:
+          VCPKG_BINARY_SOURCES: "clear;files,${{ github.workspace }}/.vcpkg-binary-cache,readwrite"
+        run: ./xxmi/tools/restore-deps.ps1
+
+      - name: Build patched XXMI Release x64
+        shell: pwsh
+        run: ./xxmi/tools/build.ps1 -Configuration Release -SkipDependencyRestore -Rebuild
+
+      - name: Generate and verify runtime build manifest
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $expectedCommit = "78849a075731366c6e302353adff16bfcf23cf74"
+          $actualCommit = (git -C ./xxmi rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $actualCommit -ne $expectedCommit) {
+            throw "Runtime source revision mismatch. Expected $expectedCommit, got $actualCommit."
+          }
+
+          $dllPath = Join-Path $PWD "xxmi/x64/Release/d3d11.dll"
+          if (!(Test-Path -LiteralPath $dllPath -PathType Leaf)) {
+            throw "The expected Release x64 d3d11.dll was not produced."
+          }
+
+          $dllHash = (Get-FileHash -LiteralPath $dllPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $manifest = [ordered]@{
+            schema_version = 1
+            runtime_family = "XXMI"
+            runtime_source_repository = "https://github.com/SpectrumQT/XXMI-Libs-Package"
+            runtime_source_version = "v1.4.4"
+            runtime_source_commit = $actualCommit
+            runtime_patch_version = "xxmi-zstd-resource-loader-v1"
+            runtime_architecture = "x64"
+            runtime_build_configuration = "Release"
+            dll_filename = "d3d11.dll"
+            dll_sha256 = $dllHash
+            optimizer_commit = "${{ github.sha }}"
+            intended_importers = @("GIMI", "SRMI", "ZZMI")
+            importer_compatibility_verified = @()
+            supported_resource_suffixes = @(".dds.zst", ".buf.zst", ".ib.zst", ".vb.zst")
+          }
+          $manifestJson = $manifest | ConvertTo-Json -Depth 5
+          $manifestPath = Join-Path (Split-Path -Parent $dllPath) "runtime-build-manifest.json"
+          [System.IO.File]::WriteAllText(
+            $manifestPath,
+            $manifestJson + [Environment]::NewLine,
+            [System.Text.UTF8Encoding]::new($false)
+          )
+          Write-Host "Runtime SHA-256: $dllHash"
+          Write-Host "Build metadata: $manifestPath"
+
+      - name: Upload patched XXMI DLL and build metadata
+        uses: actions/upload-artifact@v4
+        with:
+          name: XXMI-Zstandard-DLL-Release-x64
+          path: |
+            xxmi/x64/Release/d3d11.dll
+            xxmi/x64/Release/runtime-build-manifest.json
+          if-no-files-found: error
+          retention-days: 30
