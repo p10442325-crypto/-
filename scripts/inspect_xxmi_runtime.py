@@ -154,6 +154,7 @@ def inspect_runtime_dll(
             "architecture": result["architecture"],
         }
         try:
+            destination.parent.mkdir(parents=True, exist_ok=True)
             # Exclusive creation prevents silently overwriting a known-good baseline.
             with destination.open("x", encoding="utf-8", newline="\n") as stream:
                 json.dump(snapshot, stream, ensure_ascii=False, indent=2)
