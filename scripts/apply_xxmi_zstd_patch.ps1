@@ -236,7 +236,9 @@ $cpp = $cpp.Substring(0, $extensionStart) + $textureReplacement.TrimEnd() + $cpp
 $manifestOriginal = [System.IO.File]::ReadAllText($manifestPath)
 $manifest = Normalize-Newlines -Text $manifestOriginal
 if ($manifest -notmatch '"zstd"\s*,?') {
-    $manifest = Replace-ExactlyOnce -Text $manifest -Old '"directxtex",' -New ('"directxtex",' + ([char]10).ToString() + '        "zstd",') -Description "vcpkg Zstandard dependency"
+    $dependencyAnchor = '"directxtex",' + ([char]10).ToString() + '        "minhook",'
+    $dependencyReplacement = '"directxtex",' + ([char]10).ToString() + '        "zstd",' + ([char]10).ToString() + '        "minhook",'
+    $manifest = Replace-ExactlyOnce -Text $manifest -Old $dependencyAnchor -New $dependencyReplacement -Description "vcpkg Zstandard dependency"
 }
 
 $projectOriginal = [System.IO.File]::ReadAllText($projectPath)
