@@ -37,11 +37,11 @@ jobs:
       - name: Install build tools
         run: python -m pip install -e . pyinstaller
       - name: Build standalone GUI
-        run: pyinstaller --noconfirm --clean --windowed --onefile --name 3DMigotoModOptimizer --paths src src/mod_optimizer/__main__.py
+        run: pyinstaller --noconfirm --clean --windowed --onefile --name XXMIModOptimizer --paths src src/mod_optimizer/__main__.py
       - name: Upload executable
         uses: actions/upload-artifact@v4
         with:
-          name: 3DMigotoModOptimizer-Windows-x64
-          path: dist/3DMigotoModOptimizer.exe
+          name: XXMIModOptimizer-Windows-x64
+          path: dist/XXMIModOptimizer.exe
           if-no-files-found: error
           retention-days: 30
