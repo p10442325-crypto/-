@@ -69,6 +69,19 @@ class ZstdPreviewTests(unittest.TestCase):
             self.assertEqual(progress[-1][0], 4)
             self.assertEqual((source / "skin.dds").read_bytes(), raw_asset)
             self.assertEqual(mesh_entry["codec"], "zstd")
+            # The all-payload preview includes unreferenced mesh.buf, but this
+            # metric uses only static INI references and is comparable to the
+            # actual runtime candidate's eligible payload savings.
+            self.assertEqual(manifest["static_ini_referenced_asset_input_bytes"], len(raw_asset))
+            self.assertEqual(manifest["static_ini_referenced_asset_stored_bytes"], skin_entry["stored_bytes"])
+            self.assertEqual(
+                manifest["static_ini_referenced_asset_saved_bytes"],
+                len(raw_asset) - skin_entry["stored_bytes"],
+            )
+            self.assertEqual(
+                result["static_ini_referenced_asset_saved_percent"],
+                manifest["static_ini_referenced_asset_saved_percent"],
+            )
 
     def test_copies_incompressible_asset_raw_when_compression_is_not_smaller(self):
         with tempfile.TemporaryDirectory() as temp:
