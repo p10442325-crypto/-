@@ -95,6 +95,36 @@ class RuntimePackageTests(unittest.TestCase):
             self.assertEqual(result["output_bytes"], sum((output / path).stat().st_size for path in expected))
             self.assertEqual((source / "Unused.dds").read_bytes(), unused)
 
+    def test_restore_and_hash_keeps_file_handle_ownership_with_caller(self):
+        with tempfile.TemporaryDirectory() as temp:
+            compressed_path = Path(temp) / "resource.buf.zst"
+            payload = b"resource-payload-" * 4096
+            compressed_path.write_bytes(zstandard.ZstdCompressor().compress(payload))
+
+            observed_options = {}
+
+            class TrackingDecompressor:
+                def stream_reader(self, source, **kwargs):
+                    observed_options.update(kwargs)
+                    return zstandard.ZstdDecompressor().stream_reader(source, **kwargs)
+
+            class ZstandardShim:
+                @staticmethod
+                def ZstdDecompressor():
+                    return TrackingDecompressor()
+
+            restored_size, restored_hash = runtime_package._restore_and_hash(
+                compressed_path,
+                ZstandardShim,
+            )
+
+            self.assertEqual(restored_size, len(payload))
+            self.assertEqual(
+                restored_hash,
+                runtime_package.hashlib.sha256(payload).hexdigest(),
+            )
+            self.assertIs(observed_options.get("closefd"), False)
+
     def test_supports_dds_buf_ib_and_vb_in_original_relative_paths(self):
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp)
