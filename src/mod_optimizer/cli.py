@@ -43,11 +43,11 @@ def main() -> None:
     print(f"참조 없음 후보: {report.unreferenced_candidate_count}개 (자동 삭제하지 않음)")
     print(f"완전 중복 파일: {report.duplicate_file_count}개")
 
-    print("\\n확장자별 용량")
+    print("\n확장자별 용량")
     for extension, size in report.extension_totals.items():
         print(f"  {extension:<12} {_format_size(size)}")
 
-    print("\\n확인 필요한 파일")
+    print("\n확인 필요한 파일")
     candidates = [item for item in report.files if item.reference_status == "unreferenced"]
     if not candidates:
         print("  없음")
@@ -56,4 +56,4 @@ def main() -> None:
 
     if args.json_path:
         report.write_json(args.json_path)
-        print(f"\\nJSON 보고서 저장: {args.json_path}")
+        print(f"\nJSON 보고서 저장: {args.json_path}")

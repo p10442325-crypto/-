@@ -17,7 +17,7 @@ class AnalyzerTests(unittest.TestCase):
             (root / "Textures" / "Skin.DDS").write_bytes(b"texture")
             ini = root / "mod.ini"
             ini.write_text(
-                "[ResourceSkin]\\nfilename = textures\\\\skin.dds ; comment\\n",
+                "[ResourceSkin]\nfilename = textures\\skin.dds ; comment\n",
                 encoding="utf-8",
             )
 
@@ -29,8 +29,8 @@ class AnalyzerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / "mod.ini").write_text(
-                "[ResourceA]\\nfilename = used.dds\\n"
-                "[ResourceMesh]\\nfilename = mesh.buf\\n",
+                "[ResourceA]\nfilename = used.dds\n"
+                "[ResourceMesh]\nfilename = mesh.buf\n",
                 encoding="utf-8",
             )
             (root / "used.dds").write_bytes(b"used texture")
