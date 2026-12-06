@@ -74,6 +74,21 @@ class AutoOptimizeTests(unittest.TestCase):
             self.assertTrue(Path(deployment["deployment_report"]).is_file())
             self.assertTrue((output_root / "CANDIDATE_README.txt").is_file())
 
+    def test_rejects_previously_optimized_tree_with_raw_and_zst_pair(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            mods = Path(temp) / "Mods"
+            mod = mods / "OneMod"
+            mod.mkdir(parents=True)
+            (mod / "Mod.ini").write_text("[Resource]\nfilename = Mesh.buf.zst\n", encoding="utf-8")
+            (mod / "Mesh.buf").write_bytes(b"original")
+            (mod / "Mesh.buf.zst").write_bytes(b"compressed")
+
+            with self.assertRaisesRegex(RuntimeError, "이전 실험 버전"):
+                optimize_mods_folder(mods)
+
+            self.assertEqual((mod / "Mod.ini").read_text(encoding="utf-8"), "[Resource]\nfilename = Mesh.buf.zst\n")
+            self.assertEqual((mod / "Mesh.buf").read_bytes(), b"original")
+
     def test_mod_discovery_ignores_windows_desktop_ini_in_mods_root(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             mods = Path(temp) / "Mods"
