@@ -52,19 +52,24 @@ def optimize_single_mod_folder(
             "Mod.ini 등 모드 INI 파일이 들어 있는 폴더를 선택해주세요."
         )
 
-    # Keep generated output outside the active Mods directory. A candidate
-    # nested in Mods can be discovered as part of the live mod tree and does
-    # not preserve the same folder layout as a separately installed mod.
-    output_parent = root.parent
-    for ancestor in (root, *root.parents):
-        if ancestor.name.casefold() == "mods":
-            output_parent = ancestor.parent
-            break
+    # Use the nearest containing Mods tree as the package root and process
+    # only the selected mod. This preserves sibling/shared files and the
+    # original relative directory context for INI references such as ..\\Shared\\x.buf.
+    mods_root = next(
+        (
+            ancestor
+            for ancestor in (root, *root.parents)
+            if ancestor.name.casefold() == "mods"
+        ),
+        root.parent,
+    )
+    relative_mod = root.relative_to(mods_root)
 
     result = optimize_mods_folder(
-        root,
+        mods_root,
         level=level,
-        output_parent=output_parent,
+        output_parent=mods_root.parent,
+        selected_mods=[root],
         max_depth=max_depth,
         progress_callback=progress_callback,
         file_progress_callback=file_progress_callback,
@@ -74,48 +79,25 @@ def optimize_single_mod_folder(
     output_root = Path(result["output_root"])
     batch = result["batch"]
     batch["selection_mode"] = "single_mod"
-    batch["selected_mod"] = root.name
+    batch["selected_mod"] = relative_mod.as_posix()
 
     if result["status"] == "candidate_ready":
-        original_candidate = Path(result["candidate_mods"])
-        candidate = output_root / root.name
-
-        if candidate.exists() and candidate != original_candidate:
-            base_name = f"{root.name}_optimized"
-            candidate = output_root / base_name
-            suffix = 2
-            while candidate.exists():
-                candidate = output_root / f"{base_name}_{suffix}"
-                suffix += 1
-
-        if original_candidate != candidate:
-            original_candidate.rename(candidate)
-
-        result["candidate_mods"] = str(candidate)
-        batch["install_tree"] = str(candidate)
-
-        for mod in batch.get("mods", []):
-            if mod.get("status") == "success" and mod.get("output"):
-                mod["output"] = str(candidate)
-
-        deployment = result.get("deployment")
-        if isinstance(deployment, dict):
-            deployment["target_root"] = str(candidate)
-            deployment_report = deployment.get("deployment_report")
-            if deployment_report:
-                report_path = Path(deployment_report)
-                if report_path.is_file():
-                    report_data = json.loads(report_path.read_text(encoding="utf-8"))
-                    report_data["target_root"] = str(candidate)
-                    _write_json(report_path, report_data)
+        candidate = Path(result["candidate_mods"])
+        selected_candidate = candidate.joinpath(*relative_mod.parts)
+        if not selected_candidate.is_dir():
+            raise AutoOptimizeError(
+                f"최적화 복사본에서 선택한 모드를 찾지 못했습니다: {selected_candidate}"
+            )
+        result["selected_mod_candidate"] = str(selected_candidate)
 
         (output_root / "CANDIDATE_README.txt").write_text(
-            "XXMI optimized single-mod candidate\n\n"
-            f"Selected mod: {root.name}\n"
-            "This folder is a complete copy of the selected mod.\n"
-            "The original mod folder was not modified.\n"
-            "Use only with the matching custom XXMI runtime that supports Zstandard.\n"
-            "Test the candidate in an isolated setup before replacing the original mod.\n",
+            "XXMI single-mod optimized Mods candidate\n\n"
+            f"Selected mod: {relative_mod.as_posix()}\n"
+            "Only the selected mod was optimized. The complete original Mods tree, "
+            "including sibling folders and shared resources, was copied unchanged.\n"
+            "The original Mods folder was not modified.\n"
+            "Keep the relative folder structure when testing or installing this candidate.\n"
+            "Use only with the matching custom XXMI runtime that supports Zstandard.\n",
             encoding="utf-8",
         )
 
