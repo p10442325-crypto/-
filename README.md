@@ -8,7 +8,7 @@ Windows tool for losslessly compressing statically referenced DDS / BUF / IB / V
 2. Choose one of the two modes:
    - **전체 Mods 폴더 선택**: select the game's `Mods` folder to process every detected mod.
    - **단일 모드 폴더 선택**: select one mod folder that directly contains its mod INI file.
-3. The app creates a separate optimized copy. Full mode processes every detected mod. Single-mod mode copies and optimizes only the selected mod folder; parent folders and sibling mods are not copied. Its output is saved beside the selected folder as `XXMI_Optimized_YYYYMMDD_HHMMSS/<SelectedModName>`. Replace only that selected folder at its original location.
+3. The app creates a separate optimized copy. Full mode processes every detected mod. Single-mod mode copies and optimizes only the selected mod folder; parent folders and sibling mods are not copied. Its output is saved beside the enclosing `Mods` folder as `XXMI_Optimized_YYYYMMDD_HHMMSS/<SelectedModName>`. Replace only that selected folder at its original location.
 
 The app keeps the original folder structure, other assets, and empty directories. It adds compressed `.zst` resources and updates only the copied INI files that refer to them. After the compressed file and INI rewrite are verified, the corresponding raw DDS / BUF / IB / VB file is removed from the **optimized copy**. The selected source folder is never modified.
 
