@@ -174,6 +174,78 @@ def rewrite_ini_file_for_zstd(
     return changed
 
 
+
+def rewrite_ini_file_for_raw(
+    source_ini: Path,
+    destination_ini: Path,
+    root: Path,
+    restored_relative_paths: set[str],
+) -> list[str]:
+    """Remove the trailing '.zst' only from manifest-listed resource references."""
+    try:
+        raw = source_ini.read_bytes()
+        text, encoding = _decode_ini_with_encoding(raw)
+    except OSError as exc:
+        raise OSError(f"INI 읽기 실패: {source_ini}: {exc}") from exc
+
+    compressed = {
+        (item.replace("\\", "/") + ".zst").casefold()
+        for item in restored_relative_paths
+    }
+    changed: list[str] = []
+    output_lines: list[str] = []
+
+    for line in text.splitlines(keepends=True):
+        line_ending = ""
+        body = line
+        if body.endswith("\r\n"):
+            body, line_ending = body[:-2], "\r\n"
+        elif body.endswith("\n") or body.endswith("\r"):
+            body, line_ending = body[:-1], body[-1:]
+
+        stripped = body.strip()
+        if not stripped or stripped.startswith((";", "#")) or "=" not in body:
+            output_lines.append(line)
+            continue
+
+        key, value = body.split("=", 1)
+        if key.strip().casefold() != "filename":
+            output_lines.append(line)
+            continue
+
+        filename_value = _clean_filename_value(value)
+        if not filename_value.casefold().endswith(".zst"):
+            output_lines.append(line)
+            continue
+
+        resolved = resolve_ini_filename(source_ini, value, root)
+        if resolved is None:
+            output_lines.append(line)
+            continue
+
+        relative = resolved.relative_to(root.resolve()).as_posix()
+        if relative.casefold() not in compressed:
+            output_lines.append(line)
+            continue
+
+        position = value.find(filename_value)
+        if position < 0:
+            output_lines.append(line)
+            continue
+
+        raw_filename_value = filename_value[:-4]
+        rewritten_value = (
+            value[:position]
+            + raw_filename_value
+            + value[position + len(filename_value):]
+        )
+        output_lines.append(key + "=" + rewritten_value + line_ending)
+        changed.append(relative[:-4])
+
+    destination_ini.parent.mkdir(parents=True, exist_ok=True)
+    destination_ini.write_bytes("".join(output_lines).encode(encoding))
+    return changed
+
 def parse_ini_filenames(ini_path: Path, root: Path) -> tuple[set[str], list[str]]:
     """Return root-relative referenced filenames and non-fatal diagnostics."""
     references: set[str] = set()
