@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from mod_optimizer.auto_optimize import AutoOptimizeError
+from mod_optimizer.auto_optimize import AutoOptimizeError, optimize_mods_folder
 from mod_optimizer.single_mod import optimize_single_mod_folder
 
 
@@ -53,6 +53,47 @@ class SingleModOptimizerTests(unittest.TestCase):
             deployment_report = Path(result["deployment"]["deployment_report"])
             report_data = json.loads(deployment_report.read_text(encoding="utf-8"))
             self.assertEqual(report_data["target_root"], str(candidate))
+
+    def test_single_mod_candidate_matches_existing_full_folder_pipeline(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            single_mod = base / "Game" / "Mods" / "Aino"
+            legacy_mod = base / "Legacy" / "Aino"
+            single_mod.mkdir(parents=True)
+            legacy_mod.mkdir(parents=True)
+
+            ini = (
+                "[Texture]\n"
+                "filename = textures/Face.dds\n"
+                "[Mesh]\n"
+                "filename = Mesh.buf\n"
+            ).encode("utf-8")
+            texture = b"DDS-asset-pattern-0123456789" * 2000
+            mesh = b"mesh-data-pattern-0123456789" * 12000
+
+            for mod in (single_mod, legacy_mod):
+                (mod / "Mod.ini").write_bytes(ini)
+                (mod / "Mesh.buf").write_bytes(mesh)
+                (mod / "textures").mkdir()
+                (mod / "textures" / "Face.dds").write_bytes(texture)
+
+            legacy_result = optimize_mods_folder(legacy_mod, level=5)
+            single_result = optimize_single_mod_folder(single_mod, level=5)
+
+            self.assertEqual(legacy_result["status"], "candidate_ready")
+            self.assertEqual(single_result["status"], "candidate_ready")
+
+            legacy_candidate = Path(legacy_result["candidate_mods"])
+            single_candidate = Path(single_result["candidate_mods"])
+
+            def snapshot(root: Path) -> dict[str, bytes]:
+                return {
+                    path.relative_to(root).as_posix(): path.read_bytes()
+                    for path in root.rglob("*")
+                    if path.is_file()
+                }
+
+            self.assertEqual(snapshot(single_candidate), snapshot(legacy_candidate))
 
     def test_rejects_folder_without_a_root_level_mod_ini(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
