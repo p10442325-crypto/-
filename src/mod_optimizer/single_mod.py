@@ -38,7 +38,7 @@ def optimize_single_mod_folder(
     file_progress_callback: Callable[[int, int, str, int, int, str], None] | None = None,
     cancel_event: Event | None = None,
 ) -> dict:
-    """Create a standalone optimized copy of exactly one selected mod folder."""
+    """Copy the containing Mods tree while optimizing exactly one selected mod."""
     raw_root = Path(mod_root).expanduser()
     if raw_root.is_symlink():
         raise AutoOptimizeError("선택한 모드 폴더가 심볼릭 링크입니다.")
@@ -78,8 +78,9 @@ def optimize_single_mod_folder(
 
     output_root = Path(result["output_root"])
     batch = result["batch"]
+    selected_label = relative_mod.as_posix() if relative_mod.parts else root.name
     batch["selection_mode"] = "single_mod"
-    batch["selected_mod"] = relative_mod.as_posix()
+    batch["selected_mod"] = selected_label
 
     if result["status"] == "candidate_ready":
         candidate = Path(result["candidate_mods"])
@@ -92,7 +93,7 @@ def optimize_single_mod_folder(
 
         (output_root / "CANDIDATE_README.txt").write_text(
             "XXMI single-mod optimized Mods candidate\n\n"
-            f"Selected mod: {relative_mod.as_posix()}\n"
+            f"Selected mod: {selected_label}\n"
             "Only the selected mod was optimized. The complete original Mods tree, "
             "including sibling folders and shared resources, was copied unchanged.\n"
             "The original Mods folder was not modified.\n"
