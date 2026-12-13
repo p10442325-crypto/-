@@ -51,7 +51,7 @@ class ModOptimizerApp:
 
         ttk.Label(
             outer,
-            text="전체 Mods를 한 번에 처리하거나, 필요한 모드 하나만 골라 최적화할 수 있습니다.",
+            text="전체 Mods를 처리하거나, 모드 하나만 최적화하면서 주변 폴더와 공유 리소스는 보존할 수 있습니다.",
             wraplength=680,
         ).pack(anchor="w", pady=(7, 18))
 
