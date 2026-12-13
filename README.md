@@ -20,7 +20,7 @@ The output folder also contains diagnostic reports and manifests. Unreferenced r
 - `.zst` resources require the matching custom XXMI runtime. The stock XXMI / 3DMigoto DLL cannot read them.
 - The optimizer does not modify, install, or replace `d3d11.dll`.
 - In full mode, the generated `Mods` directory is a complete replacement tree. In single-mod mode, the generated `<SelectedModName>` directory replaces only that mod folder; keep its original parent and sibling folders in place so external relative paths can still resolve.
-- The content-only restore action recognizes `.dds.zst`, `.buf.zst`, `.ib.zst`, and `.vb.zst`; unrelated `.zst` files are left untouched. It refuses to overwrite an existing raw file. Without the optimizer manifest, original SHA-256 values are unavailable, so successful Zstandard decompression is checked but byte-for-byte identity with the deleted original cannot be independently proven.
+- The content-only restore action restores `.dds.zst`, `.buf.zst`, `.ib.zst`, and `.vb.zst` files referenced by the selected folder's INI files; unrelated or unreferenced `.zst` files are left untouched. It refuses to overwrite an existing raw file. Without the optimizer manifest, original SHA-256 values are unavailable, so successful Zstandard decompression is checked but byte-for-byte identity with the deleted original cannot be independently proven.
 - Test the generated optimized copy in an isolated setup before replacing your active Mods folder.
 - Compression is lossless: every generated Zstandard resource is decompressed and SHA-256 checked against its source.
 - The scanner follows static INI `filename =` references. It cannot guarantee detection of paths constructed dynamically by scripts.
