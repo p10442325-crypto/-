@@ -228,6 +228,10 @@ class RestoreOptimizedOutputTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             mod = Path(temp) / "Aino"
             mod.mkdir()
+            (mod / "Mod.ini").write_text(
+                "[Mesh]\nfilename = Mesh.buf.zst\n",
+                encoding="utf-8",
+            )
             (mod / "Mesh.buf").write_bytes(b"existing raw data")
             (mod / "Mesh.buf.zst").write_bytes(
                 zstandard.ZstdCompressor(write_checksum=True).compress(b"compressed data")
@@ -242,6 +246,10 @@ class RestoreOptimizedOutputTests(unittest.TestCase):
             base = Path(temp)
             mod = base / "Aino"
             mod.mkdir()
+            (mod / "Mod.ini").write_text(
+                "[Mesh]\nfilename = Mesh.buf.zst\n",
+                encoding="utf-8",
+            )
             (mod / "Mesh.buf.zst").write_bytes(b"not a zstandard frame")
             with self.assertRaisesRegex(RestoreError, "압축 해제에 실패"):
                 restore_mod_folder_contents(mod)
