@@ -277,7 +277,11 @@ class ModOptimizerApp:
             self.status_var.set(
                 "단일 모드 최적화 완료" if self._single_mode else "전체 Mods 최적화 완료"
             )
-            self.detail_var.set(f"압축 리소스 {compressed}개 · 예상 절감 {saved}")
+            self.detail_var.set(
+                f"압축 리소스 {compressed}개 · 예상 절감 {saved}"
+                if not self._single_mode
+                else f"선택한 모드만 처리 · 압축 리소스 {compressed}개 · 예상 절감 {saved}"
+            )
             self.output_var.set(str(candidate))
             self.open_button.configure(state="normal")
             return
