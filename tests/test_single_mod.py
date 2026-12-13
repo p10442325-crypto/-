@@ -154,6 +154,50 @@ class SingleModOptimizerTests(unittest.TestCase):
                 (candidate_selected / "Mod.ini").read_text(encoding="utf-8"),
             )
 
+    def test_ignores_stale_zstd_pair_in_an_unselected_mod(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            mods = Path(temp) / "Mods"
+            selected = mods / "Selected"
+            unrelated = mods / "Unrelated"
+            selected.mkdir(parents=True)
+            unrelated.mkdir()
+            (selected / "Mod.ini").write_text(
+                "[Resource]\nfilename = Own.buf\n",
+                encoding="utf-8",
+            )
+            (selected / "Own.buf").write_bytes(b"selected-resource" * 5000)
+            (unrelated / "Mod.ini").write_text(
+                "[OldResource]\nfilename = Old.buf.zst\n",
+                encoding="utf-8",
+            )
+            (unrelated / "Old.buf").write_bytes(b"old-raw-resource")
+            (unrelated / "Old.buf.zst").write_bytes(b"old-compressed-resource")
+
+            result = optimize_single_mod_folder(selected, level=5)
+
+            self.assertEqual(result["status"], "candidate_ready")
+            candidate = Path(result["candidate_mods"])
+            self.assertTrue((candidate / "Unrelated" / "Old.buf").is_file())
+            self.assertTrue((candidate / "Unrelated" / "Old.buf.zst").is_file())
+            self.assertTrue((candidate / "Selected" / "Own.buf.zst").is_file())
+
+    def test_rejects_stale_zstd_reference_from_selected_mod_to_shared_file(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            mods = Path(temp) / "Mods"
+            selected = mods / "Selected"
+            shared = mods / "Shared"
+            selected.mkdir(parents=True)
+            shared.mkdir()
+            (selected / "Mod.ini").write_text(
+                "[SharedResource]\nfilename = ../Shared/Old.buf.zst\n",
+                encoding="utf-8",
+            )
+            (shared / "Old.buf").write_bytes(b"old-raw-resource")
+            (shared / "Old.buf.zst").write_bytes(b"old-compressed-resource")
+
+            with self.assertRaisesRegex(RuntimeError, "이전 실험 버전"):
+                optimize_single_mod_folder(selected, level=5)
+
     def test_rejects_folder_without_a_root_level_mod_ini(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp) / "NotAMod"
