@@ -39,7 +39,7 @@ class SingleModOptimizerTests(unittest.TestCase):
 
             self.assertEqual(result["status"], "candidate_ready")
             output_root = Path(result["output_root"])
-            self.assertEqual(output_root.parent.resolve(), mod.parent.resolve())
+            self.assertEqual(output_root.parent.resolve(), base.resolve())
 
             candidate = Path(result["candidate_mods"])
             self.assertEqual(candidate.name, "Aino")
