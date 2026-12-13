@@ -1,0 +1,78 @@
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from mod_optimizer.auto_optimize import AutoOptimizeError
+from mod_optimizer.single_mod import optimize_single_mod_folder
+
+
+class SingleModOptimizerTests(unittest.TestCase):
+    def test_creates_named_standalone_candidate_without_touching_source(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            mod = base / "Mods" / "Aino"
+            mod.mkdir(parents=True)
+
+            original_ini = (
+                "[Resource]\n"
+                "filename = Mesh.buf\n"
+            ).encode("utf-8")
+            original_payload = b"mesh-data-pattern-0123456789" * 12000
+            (mod / "Mod.ini").write_bytes(original_ini)
+            (mod / "Mesh.buf").write_bytes(original_payload)
+            (mod / "readme.txt").write_text("keep this file", encoding="utf-8")
+
+            result = optimize_single_mod_folder(mod, level=5)
+
+            self.assertEqual(result["status"], "candidate_ready")
+            candidate = Path(result["candidate_mods"])
+            self.assertEqual(candidate.name, "Aino")
+            self.assertTrue((candidate / "Mod.ini").is_file())
+            self.assertTrue((candidate / "Mesh.buf.zst").is_file())
+            self.assertFalse((candidate / "Mesh.buf").exists())
+            self.assertEqual((candidate / "readme.txt").read_text(encoding="utf-8"), "keep this file")
+
+            self.assertEqual((mod / "Mod.ini").read_bytes(), original_ini)
+            self.assertEqual((mod / "Mesh.buf").read_bytes(), original_payload)
+            self.assertFalse((mod / "Mesh.buf.zst").exists())
+
+            batch = result["batch"]
+            self.assertEqual(batch["selection_mode"], "single_mod")
+            self.assertEqual(batch["selected_mod"], "Aino")
+            self.assertEqual(batch["install_tree"], str(candidate))
+            self.assertEqual(batch["mods"][0]["output"], str(candidate))
+
+            deployment_report = Path(result["deployment"]["deployment_report"])
+            self.assertIn(
+                str(candidate),
+                deployment_report.read_text(encoding="utf-8"),
+            )
+
+    def test_rejects_folder_without_a_root_level_mod_ini(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp) / "NotAMod"
+            folder.mkdir()
+            (folder / "notes.txt").write_text("no ini here", encoding="utf-8")
+
+            with self.assertRaisesRegex(AutoOptimizeError, "모드 INI"):
+                optimize_single_mod_folder(folder)
+
+    def test_no_change_result_is_still_marked_as_single_mod(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            mod = Path(temp) / "EmptyMod"
+            mod.mkdir()
+            (mod / "Mod.ini").write_text("[Constants]\n", encoding="utf-8")
+            (mod / "texture.png").write_bytes(b"not a compressible payload")
+
+            result = optimize_single_mod_folder(mod, level=5)
+
+            self.assertEqual(result["status"], "no_changes")
+            self.assertEqual(result["batch"]["selection_mode"], "single_mod")
+            self.assertEqual(result["batch"]["selected_mod"], "EmptyMod")
+            self.assertIsNone(result["candidate_mods"])
+
+
+if __name__ == "__main__":
+    unittest.main()
