@@ -504,18 +504,31 @@ def restore_mod_folder_contents(
             ) from exc
 
     supported_extensions = {".dds", ".buf", ".ib", ".vb"}
-    compressed_entries: list[tuple[PurePosixPath, PurePosixPath]] = []
-    for path in source.rglob("*"):
-        if path.is_symlink() or not path.is_file():
-            continue
-        relative = PurePosixPath(path.relative_to(source).as_posix())
-        if relative.suffix.casefold() != ".zst":
-            continue
-        original_relative = PurePosixPath(relative.as_posix()[:-4])
-        if original_relative.suffix.casefold() in supported_extensions:
-            compressed_entries.append((relative, original_relative))
+    from .ini_parser import parse_ini_filenames
 
-    compressed_entries.sort(key=lambda item: item[0].as_posix().casefold())
+    referenced_compressed: set[str] = set()
+    ini_paths = sorted(
+        (
+            path for path in source.rglob("*.ini")
+            if path.is_file() and not path.is_symlink()
+        ),
+        key=lambda item: item.relative_to(source).as_posix().casefold(),
+    )
+    for ini_path in ini_paths:
+        references, _diagnostics = parse_ini_filenames(ini_path, source)
+        for reference in references:
+            relative = PurePosixPath(reference)
+            if relative.suffix.casefold() != ".zst":
+                continue
+            original_relative = PurePosixPath(relative.as_posix()[:-4])
+            if original_relative.suffix.casefold() in supported_extensions:
+                referenced_compressed.add(relative.as_posix())
+
+    compressed_entries: list[tuple[PurePosixPath, PurePosixPath]] = []
+    for value in sorted(referenced_compressed, key=str.casefold):
+        relative = PurePosixPath(value)
+        original_relative = PurePosixPath(relative.as_posix()[:-4])
+        compressed_entries.append((relative, original_relative))
     if not compressed_entries:
         raise RestoreError(
             "선택한 폴더에서 복원할 .dds.zst / .buf.zst / .ib.zst / .vb.zst 파일을 찾지 못했습니다."
