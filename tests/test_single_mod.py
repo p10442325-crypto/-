@@ -26,6 +26,15 @@ class SingleModOptimizerTests(unittest.TestCase):
             (mod / "Mesh.buf").write_bytes(original_payload)
             (mod / "readme.txt").write_text("keep this file", encoding="utf-8")
 
+            other_mod = mods_root / "OtherMod"
+            other_mod.mkdir()
+            (other_mod / "Mod.ini").write_text(
+                "[Resource]\nfilename = Other.buf\n",
+                encoding="utf-8",
+            )
+            other_payload = b"other-mod-must-remain-raw" * 4000
+            (other_mod / "Other.buf").write_bytes(other_payload)
+
             result = optimize_single_mod_folder(mod, level=5)
 
             self.assertEqual(result["status"], "candidate_ready")
@@ -55,6 +64,12 @@ class SingleModOptimizerTests(unittest.TestCase):
             batch = result["batch"]
             self.assertEqual(batch["selection_mode"], "single_mod")
             self.assertEqual(batch["selected_mod"], "CharacterGroup/Aino")
+            self.assertEqual(batch["summary"]["mods_total"], 1)
+            self.assertEqual(
+                (candidate / "OtherMod" / "Other.buf").read_bytes(),
+                other_payload,
+            )
+            self.assertFalse((candidate / "OtherMod" / "Other.buf.zst").exists())
             self.assertEqual(batch["install_tree"], str(candidate))
             self.assertEqual(batch["mods"][0]["output"], str(selected_candidate))
 
