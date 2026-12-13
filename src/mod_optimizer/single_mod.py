@@ -97,7 +97,8 @@ def optimize_single_mod_folder(
             "Only the selected mod was optimized. The complete original Mods tree, "
             "including sibling folders and shared resources, was copied unchanged.\n"
             "The original Mods folder was not modified.\n"
-            "Keep the relative folder structure when testing or installing this candidate.\n"
+            "Use this Mods folder as a replacement for the active Mods folder; do not nest it as Mods/Mods.\n"
+            "Keep the relative folder structure so parent-relative and shared resource paths continue to resolve.\n"
             "Use only with the matching custom XXMI runtime that supports Zstandard.\n",
             encoding="utf-8",
         )
