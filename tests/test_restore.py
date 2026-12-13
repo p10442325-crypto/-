@@ -119,7 +119,8 @@ class RestoreOptimizedOutputTests(unittest.TestCase):
             optimized = optimize_mods_folder(mods, level=5)
             candidate_mod = Path(optimized["candidate_mods"]) / "OneMod"
             compressed = candidate_mod / "Mesh.buf.zst"
-            compressed.write_bytes(zstandard.ZstdCompressor().compress(b"tampered-payload"))
+            tampered_payload = b"t" * len(b"original-mesh-payload" * 10000)
+            compressed.write_bytes(zstandard.ZstdCompressor().compress(tampered_payload))
 
             with self.assertRaisesRegex(RestoreError, "SHA-256"):
                 restore_optimized_output(optimized["output_root"])
