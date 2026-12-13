@@ -38,7 +38,7 @@ def optimize_single_mod_folder(
     file_progress_callback: Callable[[int, int, str, int, int, str], None] | None = None,
     cancel_event: Event | None = None,
 ) -> dict:
-    """Copy the containing Mods tree while optimizing exactly one selected mod."""
+    """Copy and optimize only the selected mod folder, without its parents or siblings."""
     raw_root = Path(mod_root).expanduser()
     if raw_root.is_symlink():
         raise AutoOptimizeError("선택한 모드 폴더가 심볼릭 링크입니다.")
@@ -52,23 +52,10 @@ def optimize_single_mod_folder(
             "Mod.ini 등 모드 INI 파일이 들어 있는 폴더를 선택해주세요."
         )
 
-    # Use the nearest containing Mods tree as the package root and process
-    # only the selected mod. This preserves sibling/shared files and the
-    # original relative directory context for INI references such as ..\\Shared\\x.buf.
-    mods_root = next(
-        (
-            ancestor
-            for ancestor in (root, *root.parents)
-            if ancestor.name.casefold() == "mods"
-        ),
-        root,
-    )
-    relative_mod = root.relative_to(mods_root)
-
     result = optimize_mods_folder(
-        mods_root,
+        root,
         level=level,
-        output_parent=mods_root.parent,
+        output_parent=root.parent,
         selected_mods=[root],
         max_depth=max_depth,
         progress_callback=progress_callback,
@@ -78,35 +65,43 @@ def optimize_single_mod_folder(
 
     output_root = Path(result["output_root"])
     batch = result["batch"]
-    selected_label = relative_mod.as_posix() if relative_mod.parts else root.name
     batch["selection_mode"] = "single_mod"
-    batch["selected_mod"] = selected_label
+    batch["selected_mod"] = root.name
 
     if result["status"] == "candidate_ready":
-        candidate = Path(result["candidate_mods"])
-        selected_candidate = candidate.joinpath(*relative_mod.parts)
-        if not selected_candidate.is_dir():
-            raise AutoOptimizeError(
-                f"최적화 복사본에서 선택한 모드를 찾지 못했습니다: {selected_candidate}"
-            )
-        result["selected_mod_candidate"] = str(selected_candidate)
+        old_candidate = Path(result["candidate_mods"])
+        candidate = output_root / root.name
+        if old_candidate != candidate:
+            if candidate.exists():
+                raise AutoOptimizeError(f"단일 모드 결과 폴더가 이미 존재합니다: {candidate}")
+            old_candidate.rename(candidate)
 
-        preservation_note = (
-            "Only the selected mod folder was copied. Resources outside it are not included.\n"
-            if mods_root == root
-            else (
-                "The complete original Mods tree was copied. Only the selected mod was "
-                "optimized; sibling mods and shared resources were left unchanged.\n"
+        result["candidate_mods"] = str(candidate)
+        result["selected_mod_candidate"] = str(candidate)
+        batch["install_tree"] = str(candidate)
+        for mod in batch.get("mods", []):
+            if mod.get("status") == "success" and mod.get("output"):
+                mod["output"] = str(candidate)
+
+        deployment = result.get("deployment")
+        if deployment:
+            deployment["target_root"] = str(candidate)
+            deployment_path = Path(deployment["deployment_report"])
+            deployment_path.write_text(
+                json.dumps(deployment, ensure_ascii=False, indent=2),
+                encoding="utf-8",
             )
-        )
+
         (output_root / "CANDIDATE_README.txt").write_text(
             "XXMI single-mod optimized candidate\n\n"
-            f"Selected mod: {selected_label}\n"
-            + preservation_note
-            + "The original source folder was not modified.\n"
-            + "Use this Mods folder as a replacement for the active Mods folder; do not nest it as Mods/Mods.\n"
-            + "Keep the relative folder structure so parent-relative and shared resource paths continue to resolve.\n"
-            + "Use only with the matching custom XXMI runtime that supports Zstandard.\n",
+            f"Selected mod: {root.name}\n"
+            "Only the selected mod folder was copied. Parent folders, sibling mods, "
+            "and resources outside this folder are not included.\n"
+            "Replace only the selected mod folder at its original location. Keep its "
+            "original parent and sibling folders in place so external relative paths "
+            "can still resolve.\n"
+            "The original source folder was not modified.\n"
+            "Use only with the matching custom XXMI runtime that supports Zstandard.\n",
             encoding="utf-8",
         )
 
