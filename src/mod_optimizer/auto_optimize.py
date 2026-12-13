@@ -269,7 +269,7 @@ def optimize_mods_folder(
                 if compressed.suffix.casefold() == ".zst" and original.is_file():
                     raise AutoOptimizeError(
                         "INI가 이미 압축 리소스를 가리키고 원본도 남아 있습니다: "
-                        f"{relative}\\n"
+                        f"{relative}\n"
                         "이 Mods 폴더는 이전 실험 버전에서 변경되었을 수 있습니다. "
                         "먼저 깨끗한 원본 Mods 백업으로 복원한 뒤 실행해주세요."
                     )
