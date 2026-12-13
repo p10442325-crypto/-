@@ -219,7 +219,7 @@ class SingleModOptimizerTests(unittest.TestCase):
             self.assertEqual(result["status"], "no_changes")
             self.assertEqual(
                 Path(result["output_root"]).parent.resolve(),
-                mod.parent.parent.resolve(),
+                mod.parent.resolve(),
             )
             self.assertEqual(result["batch"]["selection_mode"], "single_mod")
             self.assertEqual(result["batch"]["selected_mod"], "EmptyMod")
