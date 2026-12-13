@@ -52,9 +52,19 @@ def optimize_single_mod_folder(
             "Mod.ini 등 모드 INI 파일이 들어 있는 폴더를 선택해주세요."
         )
 
+    # Keep generated output outside the active Mods directory. A candidate
+    # nested in Mods can be discovered as part of the live mod tree and does
+    # not preserve the same folder layout as a separately installed mod.
+    output_parent = root.parent
+    for ancestor in (root, *root.parents):
+        if ancestor.name.casefold() == "mods":
+            output_parent = ancestor.parent
+            break
+
     result = optimize_mods_folder(
         root,
         level=level,
+        output_parent=output_parent,
         max_depth=max_depth,
         progress_callback=progress_callback,
         file_progress_callback=file_progress_callback,
