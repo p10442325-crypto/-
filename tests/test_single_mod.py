@@ -13,7 +13,8 @@ class SingleModOptimizerTests(unittest.TestCase):
     def test_creates_named_standalone_candidate_without_touching_source(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp)
-            mod = base / "Mods" / "Aino"
+            mods_root = base / "Mods"
+            mod = mods_root / "CharacterGroup" / "Aino"
             mod.mkdir(parents=True)
 
             original_ini = (
@@ -30,7 +31,7 @@ class SingleModOptimizerTests(unittest.TestCase):
             self.assertEqual(result["status"], "candidate_ready")
             output_root = Path(result["output_root"])
             self.assertEqual(output_root.parent.resolve(), base.resolve())
-            self.assertNotIn(mod.parent.resolve(), output_root.resolve().parents)
+            self.assertNotIn(mods_root.resolve(), output_root.resolve().parents)
 
             candidate = Path(result["candidate_mods"])
             self.assertEqual(candidate.name, "Aino")
