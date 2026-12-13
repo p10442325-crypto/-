@@ -52,7 +52,7 @@ class ModOptimizerApp:
 
         ttk.Label(
             outer,
-            text="전체 Mods를 처리하거나, 선택한 모드 폴더 하나만 따로 최적화할 수 있습니다.",
+            text="전체 Mods 또는 단일 모드를 최적화하고, 압축 결과를 원래 파일 형식으로 복원할 수 있습니다.",
             wraplength=680,
         ).pack(anchor="w", pady=(7, 18))
 
@@ -115,7 +115,7 @@ class ModOptimizerApp:
 
         self.open_button = ttk.Button(
             result_row,
-            text="최적화 폴더 열기",
+            text="결과 폴더 열기",
             command=self._open_output,
             state="disabled",
         )
