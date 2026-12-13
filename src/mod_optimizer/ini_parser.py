@@ -246,6 +246,31 @@ def rewrite_ini_file_for_raw(
     destination_ini.write_bytes("".join(output_lines).encode(encoding))
     return changed
 
+def repair_dangling_zstd_references(ini_path: Path, root: Path) -> int:
+    """Append '.zst' where the raw file is gone and only the compressed one exists."""
+    text, encoding = _decode_ini_with_encoding(ini_path.read_bytes())
+    output_lines: list[str] = []
+    repaired = 0
+
+    for line in text.splitlines(keepends=True):
+        key, separator, value = line.partition("=")
+        name = _clean_filename_value(value.rstrip("\r\n"))
+        if (
+            separator
+            and key.strip().casefold() == "filename"
+            and name
+            and resolve_ini_filename(ini_path, name, root) is None
+            and resolve_ini_filename(ini_path, name + ".zst", root) is not None
+        ):
+            line = key + separator + value.replace(name, name + ".zst", 1)
+            repaired += 1
+        output_lines.append(line)
+
+    if repaired:
+        ini_path.write_bytes("".join(output_lines).encode(encoding))
+    return repaired
+
+
 def parse_ini_filenames(ini_path: Path, root: Path) -> tuple[set[str], list[str]]:
     """Return root-relative referenced filenames and non-fatal diagnostics."""
     references: set[str] = set()

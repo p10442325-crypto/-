@@ -9,7 +9,7 @@ from typing import Callable, Iterable
 
 from .batch import discover_mod_roots, run_batch
 from .overlay_install import install_runtime_overlay
-from .ini_parser import parse_ini_filenames
+from .ini_parser import parse_ini_filenames, repair_dangling_zstd_references
 
 
 class AutoOptimizeError(RuntimeError):
@@ -365,6 +365,14 @@ def optimize_mods_folder(
         # Keep the compressed replacement, not two copies of the same payload.
         # Remove only originals with an installed .zst and a confirmed INI rewrite.
         removed_originals = _remove_replaced_originals(batch, root, candidate, deployment)
+        repaired = {}
+        for ini_path in candidate.rglob("*.ini"):
+            if ini_path.is_symlink() or not ini_path.is_file():
+                continue
+            count = repair_dangling_zstd_references(ini_path, candidate)
+            if count:
+                repaired[ini_path.relative_to(candidate).as_posix()] = count
+        deployment["repaired_references"] = repaired
         batch["summary"]["original_files_removed"] = len(removed_originals)
         batch["remove_originals_list"] = None
         if removed_originals:
