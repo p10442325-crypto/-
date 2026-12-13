@@ -220,24 +220,6 @@ def optimize_mods_folder(
     if not root.is_dir():
         raise NotADirectoryError(f"선택한 경로가 폴더가 아닙니다: {root}")
 
-    # Earlier builds could rewrite INIs in the active Mods folder. Detect only
-    # compressed resources that an INI already points to and whose raw source
-    # is still present; unrelated .zst files are not a reason to stop.
-    for ini_path in root.rglob("*.ini"):
-        if ini_path.is_symlink() or not ini_path.is_file():
-            continue
-        references, _ = parse_ini_filenames(ini_path, root)
-        for relative in references:
-            compressed = root.joinpath(*Path(relative).parts)
-            original = compressed.with_suffix("")
-            if compressed.suffix.casefold() == ".zst" and original.is_file():
-                raise AutoOptimizeError(
-                    "INI가 이미 압축 리소스를 가리키고 원본도 남아 있습니다: "
-                    f"{relative}\n"
-                    "이 Mods 폴더는 이전 실험 버전에서 변경되었을 수 있습니다. "
-                    "먼저 깨끗한 원본 Mods 백업으로 복원한 뒤 실행해주세요."
-                )
-
     discovered_roots = discover_mod_roots(root, max_depth=max_depth)
     if selected_mods is None:
         roots = discovered_roots
@@ -271,6 +253,26 @@ def optimize_mods_folder(
             "선택한 폴더 안에서 실제 모드 INI를 찾지 못했습니다. "
             "게임의 Mods 폴더를 선택했는지, 모드가 압축 파일 안에 있지 않은지 확인해주세요."
         )
+
+    # A full run checks every INI in the tree. A single-mod run checks only
+    # INIs belonging to the selected mod, but resolves their paths against the
+    # complete Mods root so parent-relative shared resources are still seen.
+    stale_scan_roots = [root] if selected_mods is None else roots
+    for scan_root in stale_scan_roots:
+        for ini_path in scan_root.rglob("*.ini"):
+            if ini_path.is_symlink() or not ini_path.is_file():
+                continue
+            references, _ = parse_ini_filenames(ini_path, root)
+            for relative in references:
+                compressed = root.joinpath(*Path(relative).parts)
+                original = compressed.with_suffix("")
+                if compressed.suffix.casefold() == ".zst" and original.is_file():
+                    raise AutoOptimizeError(
+                        "INI가 이미 압축 리소스를 가리키고 원본도 남아 있습니다: "
+                        f"{relative}\\n"
+                        "이 Mods 폴더는 이전 실험 버전에서 변경되었을 수 있습니다. "
+                        "먼저 깨끗한 원본 Mods 백업으로 복원한 뒤 실행해주세요."
+                    )
 
     resolved_output_parent = (
         Path(output_parent).expanduser().resolve(strict=True)
