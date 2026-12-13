@@ -8,6 +8,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from .auto_optimize import optimize_mods_folder
 from .single_mod import optimize_single_mod_folder
+from .restore import restore_optimized_output
 
 
 def _format_size(size: int) -> str:
@@ -71,6 +72,13 @@ class ModOptimizerApp:
             command=lambda: self._start(single_mod=True),
         )
         self.single_button.pack(side="left", padx=(8, 0))
+
+        self.restore_button = ttk.Button(
+            controls,
+            text="압축 버전 복원",
+            command=self._start_restore,
+        )
+        self.restore_button.pack(side="left", padx=(8, 0))
 
         self.cancel_button = ttk.Button(
             controls,
@@ -155,6 +163,7 @@ class ModOptimizerApp:
 
         self.all_button.configure(state="disabled")
         self.single_button.configure(state="disabled")
+        self.restore_button.configure(state="disabled")
         self.cancel_button.configure(state="normal")
         self.open_button.configure(state="disabled")
         self.output_var.set("작업 중...")
@@ -239,6 +248,97 @@ class ModOptimizerApp:
 
         threading.Thread(target=worker, daemon=True).start()
 
+    def _start_restore(self) -> None:
+        if self._busy:
+            return
+
+        selected = filedialog.askdirectory(
+            title="복원할 XXMI_Optimized 결과 폴더 또는 그 안의 Mods/모드 폴더 선택",
+        )
+        if not selected:
+            return
+
+        selected_root = Path(selected)
+        confirmed = messagebox.askyesno(
+            "압축 버전 복원",
+            "선택한 최적화 결과에서 원래 DDS / BUF / IB / VB 파일을 복원합니다.\n\n"
+            "기존 최적화 결과와 원본 폴더는 변경하지 않고 별도 복원본을 만듭니다.\n"
+            "계속할까요?",
+        )
+        if not confirmed:
+            return
+
+        self._busy = True
+        self._output_path = None
+        self.all_button.configure(state="disabled")
+        self.single_button.configure(state="disabled")
+        self.restore_button.configure(state="disabled")
+        self.cancel_button.configure(state="disabled")
+        self.open_button.configure(state="disabled")
+        self.output_var.set("복원 작업 중...")
+        self.status_var.set("압축 파일과 매니페스트를 확인하고 있습니다.")
+        self.detail_var.set("원본 해시를 검증하면서 원래 파일 형식으로 복원합니다.")
+        self.progress.stop()
+        self.progress.configure(mode="indeterminate")
+        self.progress.start(12)
+
+        def report_progress(current: int, total: int, relative: str) -> None:
+            def update() -> None:
+                self.progress.stop()
+                self.progress.configure(
+                    mode="determinate",
+                    maximum=max(total, 1),
+                    value=current,
+                )
+                self.status_var.set(f"원래 형식으로 복원 중 {current}/{total}")
+                self.detail_var.set(relative)
+
+            self.root.after(0, update)
+
+        def worker() -> None:
+            try:
+                result = restore_optimized_output(
+                    selected_root,
+                    progress_callback=report_progress,
+                )
+            except Exception as exc:
+                self.root.after(0, lambda error=exc: self._finish_restore(error=error))
+            else:
+                self.root.after(0, lambda data=result: self._finish_restore(result=data))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _finish_restore(
+        self,
+        result: dict | None = None,
+        error: Exception | None = None,
+    ) -> None:
+        self._busy = False
+        self.all_button.configure(state="normal")
+        self.single_button.configure(state="normal")
+        self.restore_button.configure(state="normal")
+        self.cancel_button.configure(state="disabled")
+        self.progress.stop()
+        self.progress.configure(mode="determinate", maximum=1, value=1)
+
+        if error is not None:
+            self.status_var.set("복원에 실패했습니다.")
+            self.detail_var.set(str(error).splitlines()[0])
+            self.output_var.set("완성된 복원 폴더가 없습니다.")
+            self.open_button.configure(state="disabled")
+            messagebox.showerror("복원 실패", str(error))
+            return
+
+        assert result is not None
+        self._output_path = Path(result["restored_candidate"])
+        self.status_var.set("압축 버전 복원 완료")
+        self.detail_var.set(
+            f"원본 파일 {result['restored_file_count']}개 복원 · "
+            f"INI {result['restored_ini_count']}개 참조 복구 · SHA-256 검증 완료"
+        )
+        self.output_var.set(str(self._output_path))
+        self.open_button.configure(state="normal")
+
     def _cancel(self) -> None:
         if self._cancel_event is None or not self._busy:
             return
@@ -252,6 +352,7 @@ class ModOptimizerApp:
         self._cancel_event = None
         self.all_button.configure(state="normal")
         self.single_button.configure(state="normal")
+        self.restore_button.configure(state="normal")
         self.cancel_button.configure(state="disabled")
         self.progress.stop()
         self.progress.configure(mode="determinate", maximum=1, value=1)
