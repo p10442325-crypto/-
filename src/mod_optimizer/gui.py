@@ -8,7 +8,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from .auto_optimize import optimize_mods_folder
 from .single_mod import optimize_single_mod_folder
-from .restore import restore_optimized_output
+from .restore import restore_mod_folder_contents
 
 
 def _format_size(size: int) -> str:
@@ -253,7 +253,7 @@ class ModOptimizerApp:
             return
 
         selected = filedialog.askdirectory(
-            title="복원할 XXMI_Optimized 결과 폴더 또는 그 안의 Mods/모드 폴더 선택",
+            title="복원할 압축 모드 폴더 선택 (단일 모드 폴더 또는 Mods 폴더)",
         )
         if not selected:
             return
@@ -261,8 +261,9 @@ class ModOptimizerApp:
         selected_root = Path(selected)
         confirmed = messagebox.askyesno(
             "압축 버전 복원",
-            "선택한 최적화 결과에서 원래 DDS / BUF / IB / VB 파일을 복원합니다.\n\n"
-            "기존 최적화 결과와 원본 폴더는 변경하지 않고 별도 복원본을 만듭니다.\n"
+            "선택한 폴더 안의 .dds.zst / .buf.zst / .ib.zst / .vb.zst 파일을 원래 형식으로 복원합니다.\n\n"
+            "batch-report.json이나 manifests 폴더는 필요하지 않습니다.\n"
+            "선택한 폴더는 변경하지 않고 별도 복원본을 만듭니다.\n"
             "계속할까요?",
         )
         if not confirmed:
@@ -276,8 +277,8 @@ class ModOptimizerApp:
         self.cancel_button.configure(state="disabled")
         self.open_button.configure(state="disabled")
         self.output_var.set("복원 작업 중...")
-        self.status_var.set("압축 파일과 매니페스트를 확인하고 있습니다.")
-        self.detail_var.set("원본 해시를 검증하면서 원래 파일 형식으로 복원합니다.")
+        self.status_var.set("압축 파일을 확인하고 있습니다.")
+        self.detail_var.set("폴더 안의 Zstandard 파일을 원래 확장자로 되돌립니다.")
         self.progress.stop()
         self.progress.configure(mode="indeterminate")
         self.progress.start(12)
@@ -297,7 +298,7 @@ class ModOptimizerApp:
 
         def worker() -> None:
             try:
-                result = restore_optimized_output(
+                result = restore_mod_folder_contents(
                     selected_root,
                     progress_callback=report_progress,
                 )
@@ -332,9 +333,14 @@ class ModOptimizerApp:
         assert result is not None
         self._output_path = Path(result["restored_candidate"])
         self.status_var.set("압축 버전 복원 완료")
+        verification = (
+            "SHA-256 검증 완료"
+            if result.get("sha256_verified")
+            else "매니페스트가 없어 원본 SHA-256 대조는 생략됨"
+        )
         self.detail_var.set(
             f"원본 파일 {result['restored_file_count']}개 복원 · "
-            f"INI {result['restored_ini_count']}개 참조 복구 · SHA-256 검증 완료"
+            f"INI {result['restored_ini_count']}개 참조 복구 · {verification}"
         )
         self.output_var.set(str(self._output_path))
         self.open_button.configure(state="normal")
