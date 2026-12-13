@@ -11,6 +11,7 @@ from typing import Callable
 
 
 CHUNK_SIZE = 1024 * 1024
+MAX_RESTORE_RESOURCE_BYTES = 512 * 1024 * 1024
 
 
 class RestoreError(RuntimeError):
@@ -274,7 +275,6 @@ def restore_optimized_output(
                 if isinstance(row, dict) and row.get("codec") == "zstd"
             ]
 
-            restored_relative_paths: list[str] = []
             for row in compressed_rows:
                 source_value = row.get("source_path")
                 stored_value = row.get("stored_path")
@@ -296,6 +296,7 @@ def restore_optimized_output(
                     not isinstance(expected_size, int)
                     or isinstance(expected_size, bool)
                     or expected_size < 0
+                    or expected_size > MAX_RESTORE_RESOURCE_BYTES
                     or not isinstance(expected_hash, str)
                     or len(expected_hash) != 64
                     or any(character not in "0123456789abcdefABCDEF" for character in expected_hash)
@@ -312,7 +313,6 @@ def restore_optimized_output(
                     zstandard_module=zstandard_module,
                 )
 
-                restored_relative_paths.append(source_relative.as_posix())
                 restored_files.append(
                     (relative_mod / source_relative).as_posix()
                     if relative_mod.parts else source_relative.as_posix()
@@ -325,7 +325,6 @@ def restore_optimized_output(
                         f"복원: {(relative_mod / source_relative).as_posix()}",
                     )
 
-            expected_ini_paths: set[str] = set()
             for ini_row in manifest["ini_files"]:
                 if not isinstance(ini_row, dict):
                     raise RestoreError(f"INI 매니페스트 항목이 올바르지 않습니다: {manifest_path.name}")
@@ -355,7 +354,6 @@ def restore_optimized_output(
                     raise RestoreError(
                         f"INI 참조를 매니페스트와 일치하게 복원하지 못했습니다: {ini_value}"
                     )
-                expected_ini_paths.add(ini_relative.as_posix())
                 restored_ini_files.append(
                     (relative_mod / ini_relative).as_posix()
                     if relative_mod.parts else ini_relative.as_posix()
