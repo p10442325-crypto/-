@@ -16,13 +16,17 @@ class AutoOptimizeError(RuntimeError):
     """Raised when a Mods folder cannot be optimized automatically."""
 
 
-def _new_output_root(mods_root: Path) -> Path:
+def _new_output_root(
+    mods_root: Path,
+    output_parent: Path | None = None,
+) -> Path:
+    parent = output_parent if output_parent is not None else mods_root.parent
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    base = mods_root.parent / f"XXMI_Optimized_{stamp}"
+    base = parent / f"XXMI_Optimized_{stamp}"
     candidate = base
     suffix = 2
     while candidate.exists():
-        candidate = mods_root.parent / f"XXMI_Optimized_{stamp}_{suffix}"
+        candidate = parent / f"XXMI_Optimized_{stamp}_{suffix}"
         suffix += 1
     return candidate
 
@@ -200,6 +204,7 @@ def optimize_mods_folder(
     progress_callback: Callable[[int, int, str, str], None] | None = None,
     file_progress_callback: Callable[[int, int, str, int, int, str], None] | None = None,
     cancel_event: Event | None = None,
+    output_parent: Path | str | None = None,
 ) -> dict:
     """Build a complete, original-shaped optimized Mods copy without touching the input.
 
@@ -239,7 +244,17 @@ def optimize_mods_folder(
             "게임의 Mods 폴더를 선택했는지, 모드가 압축 파일 안에 있지 않은지 확인해주세요."
         )
 
-    output_root = _new_output_root(root)
+    resolved_output_parent = (
+        Path(output_parent).expanduser().resolve(strict=True)
+        if output_parent is not None
+        else root.parent
+    )
+    if root == resolved_output_parent or root in resolved_output_parent.parents:
+        raise AutoOptimizeError(
+            "결과 폴더를 원본 모드 폴더 내부에 만들 수 없습니다."
+        )
+
+    output_root = _new_output_root(root, resolved_output_parent)
     batch = run_batch(
         roots,
         output_root,
