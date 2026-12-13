@@ -10,7 +10,7 @@ from mod_optimizer.single_mod import optimize_single_mod_folder
 
 
 class SingleModOptimizerTests(unittest.TestCase):
-    def test_preserves_full_mods_tree_and_optimizes_only_selected_mod(self) -> None:
+    def test_copies_only_selected_mod_folder(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp)
             mods_root = base / "Mods"
@@ -39,12 +39,11 @@ class SingleModOptimizerTests(unittest.TestCase):
 
             self.assertEqual(result["status"], "candidate_ready")
             output_root = Path(result["output_root"])
-            self.assertEqual(output_root.parent.resolve(), base.resolve())
-            self.assertNotIn(mods_root.resolve(), output_root.resolve().parents)
+            self.assertEqual(output_root.parent.resolve(), mod.parent.resolve())
 
             candidate = Path(result["candidate_mods"])
-            self.assertEqual(candidate.name, "Mods")
-            selected_candidate = candidate / "CharacterGroup" / "Aino"
+            self.assertEqual(candidate.name, "Aino")
+            selected_candidate = candidate
             self.assertEqual(
                 Path(result["selected_mod_candidate"]),
                 selected_candidate,
@@ -63,13 +62,10 @@ class SingleModOptimizerTests(unittest.TestCase):
 
             batch = result["batch"]
             self.assertEqual(batch["selection_mode"], "single_mod")
-            self.assertEqual(batch["selected_mod"], "CharacterGroup/Aino")
+            self.assertEqual(batch["selected_mod"], "Aino")
             self.assertEqual(batch["summary"]["mods_total"], 1)
-            self.assertEqual(
-                (candidate / "OtherMod" / "Other.buf").read_bytes(),
-                other_payload,
-            )
-            self.assertFalse((candidate / "OtherMod" / "Other.buf.zst").exists())
+            self.assertFalse((candidate / "OtherMod").exists())
+            self.assertEqual((other_mod / "Other.buf").read_bytes(), other_payload)
             self.assertEqual(batch["install_tree"], str(candidate))
             self.assertEqual(batch["mods"][0]["output"], str(selected_candidate))
 
@@ -118,7 +114,7 @@ class SingleModOptimizerTests(unittest.TestCase):
 
             self.assertEqual(snapshot(single_candidate), snapshot(legacy_candidate))
 
-    def test_keeps_sibling_resources_used_by_parent_relative_ini_paths(self) -> None:
+    def test_does_not_copy_sibling_resources_outside_selected_folder(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             game = Path(temp) / "Game"
             mods = game / "Mods"
@@ -140,21 +136,20 @@ class SingleModOptimizerTests(unittest.TestCase):
             result = optimize_single_mod_folder(selected, level=5)
 
             self.assertEqual(result["status"], "candidate_ready")
-            candidate_mods = Path(result["candidate_mods"])
-            candidate_selected = candidate_mods / "Aino"
-            self.assertTrue((candidate_mods / "Shared" / "common.buf").is_file())
-            self.assertEqual(
-                (candidate_mods / "Shared" / "common.buf").read_bytes(),
-                shared_bytes,
-            )
-            self.assertTrue((candidate_selected / "Own.buf.zst").is_file())
-            self.assertFalse((candidate_selected / "Own.buf").exists())
+            candidate = Path(result["candidate_mods"])
+            self.assertFalse((candidate / "Shared").exists())
+            self.assertTrue((candidate / "Own.buf.zst").is_file())
+            self.assertFalse((candidate / "Own.buf").exists())
             self.assertIn(
                 "../Shared/common.buf",
-                (candidate_selected / "Mod.ini").read_text(encoding="utf-8"),
+                (candidate / "Mod.ini").read_text(encoding="utf-8"),
+            )
+            self.assertTrue(
+                any("../Shared/common.buf" in item
+                    for item in result["batch"]["mods"][0]["diagnostics"])
             )
 
-    def test_ignores_stale_zstd_pair_in_an_unselected_mod(self) -> None:
+    def test_ignores_stale_zstd_pair_in_sibling_mod(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             mods = Path(temp) / "Mods"
             selected = mods / "Selected"
@@ -177,11 +172,10 @@ class SingleModOptimizerTests(unittest.TestCase):
 
             self.assertEqual(result["status"], "candidate_ready")
             candidate = Path(result["candidate_mods"])
-            self.assertTrue((candidate / "Unrelated" / "Old.buf").is_file())
-            self.assertTrue((candidate / "Unrelated" / "Old.buf.zst").is_file())
-            self.assertTrue((candidate / "Selected" / "Own.buf.zst").is_file())
+            self.assertFalse((candidate / "Unrelated").exists())
+            self.assertTrue((candidate / "Own.buf.zst").is_file())
 
-    def test_rejects_stale_zstd_reference_from_selected_mod_to_shared_file(self) -> None:
+    def test_external_stale_zstd_pair_does_not_block_selected_mod(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             mods = Path(temp) / "Mods"
             selected = mods / "Selected"
@@ -189,14 +183,22 @@ class SingleModOptimizerTests(unittest.TestCase):
             selected.mkdir(parents=True)
             shared.mkdir()
             (selected / "Mod.ini").write_text(
-                "[SharedResource]\nfilename = ../Shared/Old.buf.zst\n",
+                "[SharedResource]\n"
+                "filename = ../Shared/Old.buf.zst\n"
+                "[OwnResource]\n"
+                "filename = Own.buf\n",
                 encoding="utf-8",
             )
+            (selected / "Own.buf").write_bytes(b"own-mesh-data" * 5000)
             (shared / "Old.buf").write_bytes(b"old-raw-resource")
             (shared / "Old.buf.zst").write_bytes(b"old-compressed-resource")
 
-            with self.assertRaisesRegex(RuntimeError, "이전 실험 버전"):
-                optimize_single_mod_folder(selected, level=5)
+            result = optimize_single_mod_folder(selected, level=5)
+
+            self.assertEqual(result["status"], "candidate_ready")
+            candidate = Path(result["candidate_mods"])
+            self.assertTrue((candidate / "Own.buf.zst").is_file())
+            self.assertFalse((candidate / "Shared").exists())
 
     def test_rejects_folder_without_a_root_level_mod_ini(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
