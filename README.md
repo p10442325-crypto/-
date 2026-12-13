@@ -18,6 +18,7 @@ The output folder also contains diagnostic reports and manifests. Unreferenced r
 
 - `.zst` resources require the matching custom XXMI runtime. The stock XXMI / 3DMigoto DLL cannot read them.
 - The optimizer does not modify, install, or replace `d3d11.dll`.
+- The generated `Mods` directory is a complete replacement tree, not a folder to nest inside the active `Mods`. Keep its relative structure when testing and installing.
 - Test the generated optimized copy in an isolated setup before replacing your active Mods folder.
 - Compression is lossless: every generated Zstandard resource is decompressed and SHA-256 checked against its source.
 - The scanner follows static INI `filename =` references. It cannot guarantee detection of paths constructed dynamically by scripts.
