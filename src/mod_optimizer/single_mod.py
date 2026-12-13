@@ -61,7 +61,7 @@ def optimize_single_mod_folder(
             for ancestor in (root, *root.parents)
             if ancestor.name.casefold() == "mods"
         ),
-        root.parent,
+        root,
     )
     relative_mod = root.relative_to(mods_root)
 
