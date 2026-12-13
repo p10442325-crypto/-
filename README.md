@@ -8,7 +8,7 @@ Windows tool for losslessly compressing statically referenced DDS / BUF / IB / V
 2. Choose one of the two modes:
    - **전체 Mods 폴더 선택**: select the game's `Mods` folder to process every detected mod.
    - **단일 모드 폴더 선택**: select one mod folder that directly contains its mod INI file.
-3. The app creates a separate optimized copy. Full mode processes every detected mod. Single-mod mode processes only the selected mod but copies the complete surrounding `Mods` tree, preserving sibling/shared resources and relative paths. The output is saved next to the active `Mods` folder as `XXMI_Optimized_YYYYMMDD_HHMMSS/Mods`. Keep the copied tree structure when testing or installing it.
+3. The app creates a separate optimized copy. Full mode processes every detected mod. Single-mod mode copies and optimizes only the selected mod folder; parent folders and sibling mods are not copied. Its output is saved beside the selected folder as `XXMI_Optimized_YYYYMMDD_HHMMSS/<SelectedModName>`. Replace only that selected folder at its original location.
 
 The app keeps the original folder structure, other assets, and empty directories. It adds compressed `.zst` resources and updates only the copied INI files that refer to them. After the compressed file and INI rewrite are verified, the corresponding raw DDS / BUF / IB / VB file is removed from the **optimized copy**. The selected source folder is never modified.
 
@@ -18,7 +18,7 @@ The output folder also contains diagnostic reports and manifests. Unreferenced r
 
 - `.zst` resources require the matching custom XXMI runtime. The stock XXMI / 3DMigoto DLL cannot read them.
 - The optimizer does not modify, install, or replace `d3d11.dll`.
-- The generated `Mods` directory is a complete replacement tree, not a folder to nest inside the active `Mods`. Keep its relative structure when testing and installing.
+- In full mode, the generated `Mods` directory is a complete replacement tree. In single-mod mode, the generated `<SelectedModName>` directory replaces only that mod folder; keep its original parent and sibling folders in place so external relative paths can still resolve.
 - Test the generated optimized copy in an isolated setup before replacing your active Mods folder.
 - Compression is lossless: every generated Zstandard resource is decompressed and SHA-256 checked against its source.
 - The scanner follows static INI `filename =` references. It cannot guarantee detection of paths constructed dynamically by scripts.
