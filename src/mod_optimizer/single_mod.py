@@ -52,10 +52,16 @@ def optimize_single_mod_folder(
             "Mod.ini 등 모드 INI 파일이 들어 있는 폴더를 선택해주세요."
         )
 
+    enclosing_mods = next(
+        (ancestor for ancestor in root.parents if ancestor.name.casefold() == "mods"),
+        None,
+    )
+    output_parent = enclosing_mods.parent if enclosing_mods else root.parent
+
     result = optimize_mods_folder(
         root,
         level=level,
-        output_parent=root.parent,
+        output_parent=output_parent,
         selected_mods=[root],
         max_depth=max_depth,
         progress_callback=progress_callback,
