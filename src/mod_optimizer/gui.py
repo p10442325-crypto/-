@@ -51,7 +51,7 @@ class ModOptimizerApp:
 
         ttk.Label(
             outer,
-            text="전체 Mods를 처리하거나, 모드 하나만 최적화하면서 주변 폴더와 공유 리소스는 보존할 수 있습니다.",
+            text="전체 Mods를 처리하거나, 선택한 모드 폴더 하나만 따로 최적화할 수 있습니다.",
             wraplength=680,
         ).pack(anchor="w", pady=(7, 18))
 
@@ -175,7 +175,7 @@ class ModOptimizerApp:
                     self.progress.start(12)
                     self.cancel_button.configure(state="disabled")
                     self.status_var.set("최적화 복사본을 구성하고 있습니다.")
-                    self.detail_var.set("원본 파일을 복사하고 검증된 변경 사항을 적용합니다.")
+                    self.detail_var.set("선택한 폴더만 복사하고 검증된 변경 사항을 적용합니다." if self._single_mode else "원본 파일을 복사하고 검증된 변경 사항을 적용합니다.")
                     return
 
                 if phase == "scanning":
