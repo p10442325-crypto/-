@@ -9,7 +9,7 @@ Windows tool for losslessly compressing statically referenced DDS / BUF / IB / V
    - **전체 Mods 폴더 선택**: select the game's `Mods` folder to process every detected mod.
    - **단일 모드 폴더 선택**: select one mod folder that directly contains its mod INI file.
 3. The app creates a separate optimized copy. Full mode processes every detected mod. Single-mod mode copies and optimizes only the selected mod folder; parent folders and sibling mods are not copied. Its output is saved beside the enclosing `Mods` folder as `XXMI_Optimized_YYYYMMDD_HHMMSS/<SelectedModName>`. Replace only that selected folder at its original location.
-4. To undo an optimized candidate, choose **압축 버전 복원** and select the `XXMI_Optimized_...` result folder (or its `Mods` / selected-mod folder). The app creates a separate `XXMI_Restored_...` copy, decompresses only resources listed in the optimizer manifests, verifies each file against its original SHA-256, and restores the corresponding INI references. The optimized candidate and original source remain unchanged.
+4. To undo an optimized candidate, choose **압축 버전 복원** and select the actual optimized `Mods` folder or single-mod folder. The wrapper `XXMI_Optimized_...` folder, `batch-report.json`, and `manifests` directory are not required. The app creates a separate `XXMI_Restored_...` copy, decompresses `.dds.zst`, `.buf.zst`, `.ib.zst`, and `.vb.zst` files, and restores matching INI references. The selected folder remains unchanged.
 
 The app keeps the original folder structure, other assets, and empty directories. It adds compressed `.zst` resources and updates only the copied INI files that refer to them. After the compressed file and INI rewrite are verified, the corresponding raw DDS / BUF / IB / VB file is removed from the **optimized copy**. The selected source folder is never modified.
 
@@ -20,7 +20,7 @@ The output folder also contains diagnostic reports and manifests. Unreferenced r
 - `.zst` resources require the matching custom XXMI runtime. The stock XXMI / 3DMigoto DLL cannot read them.
 - The optimizer does not modify, install, or replace `d3d11.dll`.
 - In full mode, the generated `Mods` directory is a complete replacement tree. In single-mod mode, the generated `<SelectedModName>` directory replaces only that mod folder; keep its original parent and sibling folders in place so external relative paths can still resolve.
-- The restore action only reverses resources recorded as `zstd` in this tool's manifests. Unrelated `.zst` files are left untouched. Use the restored copy as the original-format mod tree; no Zstandard-capable runtime is needed for the files restored by this action.
+- The content-only restore action recognizes `.dds.zst`, `.buf.zst`, `.ib.zst`, and `.vb.zst`; unrelated `.zst` files are left untouched. It refuses to overwrite an existing raw file. Without the optimizer manifest, original SHA-256 values are unavailable, so successful Zstandard decompression is checked but byte-for-byte identity with the deleted original cannot be independently proven.
 - Test the generated optimized copy in an isolated setup before replacing your active Mods folder.
 - Compression is lossless: every generated Zstandard resource is decompressed and SHA-256 checked against its source.
 - The scanner follows static INI `filename =` references. It cannot guarantee detection of paths constructed dynamically by scripts.
