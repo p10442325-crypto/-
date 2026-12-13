@@ -5,7 +5,7 @@ import shutil
 from datetime import datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from threading import Event
-from typing import Callable
+from typing import Callable, Iterable
 
 from .batch import discover_mod_roots, run_batch
 from .overlay_install import install_runtime_overlay
@@ -205,6 +205,7 @@ def optimize_mods_folder(
     file_progress_callback: Callable[[int, int, str, int, int, str], None] | None = None,
     cancel_event: Event | None = None,
     output_parent: Path | str | None = None,
+    selected_mods: Iterable[Path | str] | None = None,
 ) -> dict:
     """Build a complete, original-shaped optimized Mods copy without touching the input.
 
@@ -237,7 +238,34 @@ def optimize_mods_folder(
                     "먼저 깨끗한 원본 Mods 백업으로 복원한 뒤 실행해주세요."
                 )
 
-    roots = discover_mod_roots(root, max_depth=max_depth)
+    discovered_roots = discover_mod_roots(root, max_depth=max_depth)
+    if selected_mods is None:
+        roots = discovered_roots
+    else:
+        discovered_keys = {path.resolve(strict=True) for path in discovered_roots}
+        roots = []
+        seen: set[Path] = set()
+        for selected in selected_mods:
+            raw_selected = Path(selected).expanduser()
+            if raw_selected.is_symlink():
+                raise AutoOptimizeError(
+                    f"선택한 모드 폴더가 심볼릭 링크입니다: {raw_selected}"
+                )
+            selected_root = raw_selected.resolve(strict=True)
+            try:
+                selected_root.relative_to(root)
+            except ValueError as exc:
+                raise AutoOptimizeError(
+                    f"선택한 모드가 Mods 폴더 바깥에 있습니다: {selected_root}"
+                ) from exc
+            if selected_root not in discovered_keys:
+                raise AutoOptimizeError(
+                    f"선택한 경로를 독립된 모드 폴더로 확인하지 못했습니다: {selected_root}"
+                )
+            if selected_root not in seen:
+                roots.append(selected_root)
+                seen.add(selected_root)
+
     if not roots:
         raise AutoOptimizeError(
             "선택한 폴더 안에서 실제 모드 INI를 찾지 못했습니다. "
