@@ -29,7 +29,7 @@ class SingleModOptimizerTests(unittest.TestCase):
 
             self.assertEqual(result["status"], "candidate_ready")
             output_root = Path(result["output_root"])
-            self.assertEqual(output_root.parent, base)
+            self.assertEqual(output_root.parent.resolve(), base.resolve())
             self.assertNotIn(mod.parent.resolve(), output_root.resolve().parents)
 
             candidate = Path(result["candidate_mods"])
@@ -72,7 +72,7 @@ class SingleModOptimizerTests(unittest.TestCase):
             result = optimize_single_mod_folder(mod, level=5)
 
             self.assertEqual(result["status"], "no_changes")
-            self.assertEqual(Path(result["output_root"]).parent, mod.parent)
+            self.assertEqual(Path(result["output_root"]).parent.resolve(), mod.parent.resolve())
             self.assertEqual(result["batch"]["selection_mode"], "single_mod")
             self.assertEqual(result["batch"]["selected_mod"], "EmptyMod")
             self.assertIsNone(result["candidate_mods"])
