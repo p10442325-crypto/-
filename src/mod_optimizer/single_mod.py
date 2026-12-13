@@ -91,15 +91,22 @@ def optimize_single_mod_folder(
             )
         result["selected_mod_candidate"] = str(selected_candidate)
 
+        preservation_note = (
+            "Only the selected mod folder was copied. Resources outside it are not included.\n"
+            if mods_root == root
+            else (
+                "The complete original Mods tree was copied. Only the selected mod was "
+                "optimized; sibling mods and shared resources were left unchanged.\n"
+            )
+        )
         (output_root / "CANDIDATE_README.txt").write_text(
-            "XXMI single-mod optimized Mods candidate\n\n"
+            "XXMI single-mod optimized candidate\n\n"
             f"Selected mod: {selected_label}\n"
-            "Only the selected mod was optimized. The complete original Mods tree, "
-            "including sibling folders and shared resources, was copied unchanged.\n"
-            "The original Mods folder was not modified.\n"
-            "Use this Mods folder as a replacement for the active Mods folder; do not nest it as Mods/Mods.\n"
-            "Keep the relative folder structure so parent-relative and shared resource paths continue to resolve.\n"
-            "Use only with the matching custom XXMI runtime that supports Zstandard.\n",
+            + preservation_note
+            + "The original source folder was not modified.\n"
+            + "Use this Mods folder as a replacement for the active Mods folder; do not nest it as Mods/Mods.\n"
+            + "Keep the relative folder structure so parent-relative and shared resource paths continue to resolve.\n"
+            + "Use only with the matching custom XXMI runtime that supports Zstandard.\n",
             encoding="utf-8",
         )
 
