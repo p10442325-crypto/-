@@ -58,10 +58,12 @@ class RestoreOptimizedOutputTests(unittest.TestCase):
             self.assertTrue((compressed_mod / "Textures" / "Face.DDS.zst").is_file())
             self.assertFalse((compressed_mod / "Mesh.buf").exists())
 
+            optimized_snapshot = self._snapshot(Path(optimized["candidate_mods"]))
             restored = restore_optimized_output(optimized["output_root"])
             self.assertEqual(restored["status"], "restored")
             restored_mods = Path(restored["restored_candidate"])
             self.assertEqual(self._snapshot(restored_mods), source_snapshot)
+            self.assertEqual(self._snapshot(Path(optimized["candidate_mods"])), optimized_snapshot)
             self.assertEqual(restored["restored_file_count"], 2)
             self.assertEqual(restored["restored_ini_count"], 1)
             self.assertEqual((mod / "Mod.ini").read_bytes(), original_ini)
@@ -97,9 +99,14 @@ class RestoreOptimizedOutputTests(unittest.TestCase):
             self.assertEqual(optimized["status"], "candidate_ready")
 
             # The restore action can be launched by selecting the candidate folder itself.
+            optimized_snapshot = self._snapshot(Path(optimized["selected_mod_candidate"]))
             restored = restore_optimized_output(optimized["selected_mod_candidate"])
             restored_mod = Path(restored["restored_candidate"])
             self.assertEqual(self._snapshot(restored_mod), source_snapshot)
+            self.assertEqual(
+                self._snapshot(Path(optimized["selected_mod_candidate"])),
+                optimized_snapshot,
+            )
             self.assertFalse((restored_mod.parent / "Shared").exists())
             self.assertEqual((restored_mod / "Mod.ini").read_bytes(), original_ini)
             self.assertEqual((restored_mod / "Mesh.buf").read_bytes(), original_mesh)
