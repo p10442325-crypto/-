@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -45,10 +46,8 @@ class SingleModOptimizerTests(unittest.TestCase):
             self.assertEqual(batch["mods"][0]["output"], str(candidate))
 
             deployment_report = Path(result["deployment"]["deployment_report"])
-            self.assertIn(
-                str(candidate),
-                deployment_report.read_text(encoding="utf-8"),
-            )
+            report_data = json.loads(deployment_report.read_text(encoding="utf-8"))
+            self.assertEqual(report_data["target_root"], str(candidate))
 
     def test_rejects_folder_without_a_root_level_mod_ini(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
