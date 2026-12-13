@@ -435,3 +435,221 @@ def _rewrite_ini_for_restore(
         root,
         expected_references,
     )
+
+
+def _decompress_without_manifest(
+    compressed_path: Path,
+    destination_path: Path,
+    *,
+    zstandard_module,
+) -> int:
+    """Decompress one file when the optimizer manifest is no longer available."""
+    if compressed_path.is_symlink() or not compressed_path.is_file():
+        raise RestoreError(f"압축 파일을 찾지 못했습니다: {compressed_path}")
+    if destination_path.is_symlink() or destination_path.exists():
+        raise RestoreError(
+            f"복원할 원본 파일이 이미 존재합니다. 덮어쓰지 않고 중단합니다: {destination_path}"
+        )
+    if not destination_path.parent.is_dir():
+        raise RestoreError(f"복원 대상 하위 폴더가 없습니다: {destination_path.parent}")
+
+    temporary = destination_path.with_name(destination_path.name + ".restore-tmp")
+    if temporary.exists() or temporary.is_symlink():
+        raise RestoreError(f"임시 복원 파일이 이미 존재합니다: {temporary}")
+
+    total = 0
+    try:
+        with compressed_path.open("rb") as compressed_stream:
+            with zstandard_module.ZstdDecompressor().stream_reader(
+                compressed_stream,
+                closefd=False,
+            ) as reader:
+                with temporary.open("xb") as restored_stream:
+                    while chunk := reader.read(CHUNK_SIZE):
+                        total += len(chunk)
+                        if total > MAX_RESTORE_RESOURCE_BYTES:
+                            raise RestoreError(
+                                f"복원 파일이 허용 크기 {MAX_RESTORE_RESOURCE_BYTES}바이트를 초과합니다: "
+                                f"{compressed_path}"
+                            )
+                        restored_stream.write(chunk)
+
+        os.replace(temporary, destination_path)
+        return total
+    except Exception as exc:
+        temporary.unlink(missing_ok=True)
+        if isinstance(exc, RestoreError):
+            raise
+        raise RestoreError(f"Zstandard 압축 해제에 실패했습니다: {compressed_path}: {exc}") from exc
+
+
+def restore_mod_folder_contents(
+    mod_folder: Path | str,
+    *,
+    progress_callback: Callable[[int, int, str], None] | None = None,
+    zstandard_module=None,
+) -> dict:
+    """Restore a standalone optimized mod/Mods folder without any wrapper reports."""
+    raw_source = Path(mod_folder).expanduser()
+    if raw_source.is_symlink() or not raw_source.is_dir():
+        raise RestoreError(f"복원할 모드 폴더가 아닙니다: {raw_source}")
+
+    source = raw_source.resolve(strict=True)
+    if zstandard_module is None:
+        try:
+            import zstandard as zstandard_module
+        except ImportError as exc:
+            raise RestoreError(
+                "Zstandard Python 패키지가 없습니다. 'py -m pip install zstandard'을 실행해주세요."
+            ) from exc
+
+    supported_extensions = {".dds", ".buf", ".ib", ".vb"}
+    compressed_entries: list[tuple[PurePosixPath, PurePosixPath]] = []
+    for path in source.rglob("*"):
+        if path.is_symlink() or not path.is_file():
+            continue
+        relative = PurePosixPath(path.relative_to(source).as_posix())
+        if relative.suffix.casefold() != ".zst":
+            continue
+        original_relative = PurePosixPath(relative.as_posix()[:-4])
+        if original_relative.suffix.casefold() in supported_extensions:
+            compressed_entries.append((relative, original_relative))
+
+    compressed_entries.sort(key=lambda item: item[0].as_posix().casefold())
+    if not compressed_entries:
+        raise RestoreError(
+            "선택한 폴더에서 복원할 .dds.zst / .buf.zst / .ib.zst / .vb.zst 파일을 찾지 못했습니다."
+        )
+
+    # Refuse collisions before creating a result so the operation never mixes old and new assets.
+    for compressed_relative, original_relative in compressed_entries:
+        compressed_path = _safe_join(source, compressed_relative, "압축 리소스")
+        original_path = _safe_join(source, original_relative, "원본 리소스")
+        if not compressed_path.is_file():
+            raise RestoreError(f"압축 파일이 없습니다: {compressed_path}")
+        if original_path.exists() or original_path.is_symlink():
+            raise RestoreError(
+                f"원본 파일이 이미 존재합니다. 덮어쓰지 않고 복원을 중단합니다: {original_path}"
+            )
+
+    output_parent = source.parent
+    final_root = _new_output_root(output_parent)
+    stage_root = Path(tempfile.mkdtemp(prefix=f".{final_root.name}.tmp-", dir=output_parent))
+    restored_candidate = stage_root / source.name
+    restored_files: list[str] = []
+    removed_compressed_files: list[str] = []
+    restored_size_bytes = 0
+
+    try:
+        shutil.copytree(source, restored_candidate, symlinks=True)
+
+        restored_relative_paths: set[str] = set()
+        for index, (compressed_relative, original_relative) in enumerate(
+            compressed_entries,
+            start=1,
+        ):
+            compressed_path = _safe_join(
+                restored_candidate,
+                compressed_relative,
+                "압축 리소스",
+            )
+            original_path = _safe_join(
+                restored_candidate,
+                original_relative,
+                "원본 리소스",
+            )
+            restored_size_bytes += _decompress_without_manifest(
+                compressed_path,
+                original_path,
+                zstandard_module=zstandard_module,
+            )
+            restored_relative_paths.add(original_relative.as_posix())
+            restored_files.append(original_relative.as_posix())
+            if progress_callback:
+                progress_callback(
+                    index,
+                    len(compressed_entries) + 1,
+                    f"압축 해제: {original_relative.as_posix()}",
+                )
+
+        # Rewrite only INI references that resolve to files restored from this folder.
+        from .ini_parser import rewrite_ini_file_for_raw
+
+        ini_paths = sorted(
+            (
+                path for path in restored_candidate.rglob("*.ini")
+                if path.is_file() and not path.is_symlink()
+            ),
+            key=lambda item: item.relative_to(restored_candidate).as_posix().casefold(),
+        )
+        restored_ini_files: list[str] = []
+        for ini_path in ini_paths:
+            changed = rewrite_ini_file_for_raw(
+                ini_path,
+                ini_path,
+                restored_candidate,
+                restored_relative_paths,
+            )
+            if changed:
+                restored_ini_files.append(
+                    ini_path.relative_to(restored_candidate).as_posix()
+                )
+
+        # Remove compressed counterparts only after every decompression and INI rewrite succeeded.
+        for compressed_relative, _original_relative in compressed_entries:
+            compressed_path = _safe_join(
+                restored_candidate,
+                compressed_relative,
+                "압축 리소스",
+            )
+            if compressed_path.is_symlink() or not compressed_path.is_file():
+                raise RestoreError(f"압축 파일이 복원 중 사라졌습니다: {compressed_path}")
+            compressed_path.unlink()
+            removed_compressed_files.append(compressed_relative.as_posix())
+
+        report = {
+            "schema_version": 1,
+            "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+            "source_folder": str(source),
+            "restored_candidate": str(final_root / source.name),
+            "restored_file_count": len(restored_files),
+            "restored_ini_count": len(restored_ini_files),
+            "removed_compressed_file_count": len(removed_compressed_files),
+            "restored_files": restored_files,
+            "restored_ini_files": restored_ini_files,
+            "removed_compressed_files": removed_compressed_files,
+            "restored_size_bytes": restored_size_bytes,
+            "sha256_verified": False,
+            "verification_note": (
+                "No optimizer manifest was available. Zstandard decompression succeeded, "
+                "but the original SHA-256 values could not be compared."
+            ),
+        }
+        (stage_root / "restore-report.json").write_text(
+            json.dumps(report, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        (stage_root / "RESTORED_README.txt").write_text(
+            "Original-format mod candidate restored from folder contents only.\n\n"
+            "Files ending in .dds.zst, .buf.zst, .ib.zst and .vb.zst were decompressed.\n"
+            "Matching INI filename references were changed back to the original extensions.\n"
+            "The source folder was not modified. Unrelated .zst files were kept.\n"
+            "No optimizer manifest was available, so original SHA-256 verification was not possible.\n",
+            encoding="utf-8",
+        )
+        stage_root.rename(final_root)
+    except Exception:
+        shutil.rmtree(stage_root, ignore_errors=True)
+        raise
+
+    return {
+        "status": "restored",
+        "output_root": str(final_root),
+        "restored_candidate": str(final_root / source.name),
+        "restored_file_count": len(restored_files),
+        "restored_ini_count": len(restored_ini_files),
+        "removed_compressed_file_count": len(removed_compressed_files),
+        "restored_size_bytes": restored_size_bytes,
+        "sha256_verified": False,
+        "report": str(final_root / "restore-report.json"),
+    }
