@@ -32,6 +32,15 @@ class BatchTests(unittest.TestCase):
 
             self.assertEqual(discover_mod_roots(base, max_depth=3), [one.resolve(), two.resolve()])
 
+    def test_discovery_ignores_generated_optimized_sibling_folders(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            mods = Path(temp) / "Mods"
+            original = self._mod(mods, "CharacterA")
+            self._mod(mods, "CharacterA_Optimized")
+            self._mod(mods, "CharacterB_Optimized_2")
+
+            self.assertEqual(discover_mod_roots(mods), [original.resolve()])
+
     def test_discovery_respects_max_depth(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp)
