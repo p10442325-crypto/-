@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-import json
+import os
+import shutil
 from pathlib import Path
 from threading import Event
 from typing import Callable
@@ -8,25 +9,38 @@ from typing import Callable
 from .auto_optimize import AutoOptimizeError, optimize_mods_folder
 
 
-def _is_mod_root(path: Path) -> bool:
-    ignored = {"desktop.ini", "thumbs.ini"}
-    try:
-        return any(
-            child.is_file()
-            and not child.is_symlink()
-            and child.suffix.casefold() == ".ini"
-            and child.name.casefold() not in ignored
-            for child in path.iterdir()
+_NON_MOD_INI_NAMES = {"desktop.ini", "thumbs.ini"}
+
+
+def _contains_mod_ini(root: Path) -> bool:
+    """Find a real mod INI anywhere inside the selected folder, without following symlinks."""
+    for current_text, dirnames, filenames in os.walk(root, topdown=True, followlinks=False):
+        current = Path(current_text)
+        dirnames[:] = sorted(
+            name for name in dirnames
+            if not (current / name).is_symlink()
         )
-    except OSError:
-        return False
+        for filename in filenames:
+            ini_path = current / filename
+            if (
+                ini_path.suffix.casefold() == ".ini"
+                and ini_path.name.casefold() not in _NON_MOD_INI_NAMES
+                and not ini_path.is_symlink()
+                and ini_path.is_file()
+            ):
+                return True
+    return False
 
 
-def _write_json(path: Path, value: dict) -> None:
-    path.write_text(
-        json.dumps(value, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+def _new_candidate_path(root: Path) -> Path:
+    """Choose a clean sibling directory without overwriting an existing result."""
+    base = root.parent / f"{root.name}_Optimized"
+    candidate = base
+    suffix = 2
+    while candidate.exists() or candidate.is_symlink():
+        candidate = root.parent / f"{root.name}_Optimized_{suffix}"
+        suffix += 1
+    return candidate
 
 
 def optimize_single_mod_folder(
@@ -38,7 +52,7 @@ def optimize_single_mod_folder(
     file_progress_callback: Callable[[int, int, str, int, int, str], None] | None = None,
     cancel_event: Event | None = None,
 ) -> dict:
-    """Copy and optimize only the selected mod folder, without its parents or siblings."""
+    """Optimize the selected folder and write only its finished contents beside it."""
     raw_root = Path(mod_root).expanduser()
     if raw_root.is_symlink():
         raise AutoOptimizeError("선택한 모드 폴더가 심볼릭 링크입니다.")
@@ -46,18 +60,15 @@ def optimize_single_mod_folder(
     root = raw_root.resolve(strict=True)
     if not root.is_dir():
         raise AutoOptimizeError(f"선택한 경로가 폴더가 아닙니다: {root}")
-    if not _is_mod_root(root):
+    if not _contains_mod_ini(root):
         raise AutoOptimizeError(
-            "선택한 폴더 바로 아래에서 모드 INI 파일을 찾지 못했습니다.\n"
-            "Mod.ini 등 모드 INI 파일이 들어 있는 폴더를 선택해주세요."
+            "선택한 폴더와 하위 폴더에서 모드 INI 파일을 찾지 못했습니다.\n"
+            "Mod.ini 등 실제 모드 설정 파일이 들어 있는 폴더를 선택해주세요."
         )
 
-    enclosing_mods = next(
-        (ancestor for ancestor in root.parents if ancestor.name.casefold() == "mods"),
-        None,
-    )
-    output_parent = enclosing_mods.parent if enclosing_mods else root.parent
-
+    # Keep the temporary work directory beside the selected folder. The final
+    # optimized folder is moved out of it after all validation is complete.
+    output_parent = root.parent
     result = optimize_mods_folder(
         root,
         level=level,
@@ -69,47 +80,54 @@ def optimize_single_mod_folder(
         cancel_event=cancel_event,
     )
 
-    output_root = Path(result["output_root"])
     batch = result["batch"]
     batch["selection_mode"] = "single_mod"
     batch["selected_mod"] = root.name
 
-    if result["status"] == "candidate_ready":
-        old_candidate = Path(result["candidate_mods"])
-        candidate = output_root / root.name
-        if old_candidate != candidate:
-            if candidate.exists():
-                raise AutoOptimizeError(f"단일 모드 결과 폴더가 이미 존재합니다: {candidate}")
-            old_candidate.rename(candidate)
-
-        result["candidate_mods"] = str(candidate)
-        result["selected_mod_candidate"] = str(candidate)
-        batch["install_tree"] = str(candidate)
+    temporary_output = Path(result["output_root"])
+    if result["status"] != "candidate_ready":
+        # Single-folder mode intentionally leaves no reports or wrapper folders
+        # in the user's selected location when there is no usable output.
+        shutil.rmtree(temporary_output, ignore_errors=True)
+        batch["output_root"] = None
+        batch["install_tree"] = None
+        batch["remove_originals_list"] = None
+        batch["removed_originals_list"] = None
         for mod in batch.get("mods", []):
-            if mod.get("status") == "success" and mod.get("output"):
-                mod["output"] = str(candidate)
+            mod["output"] = None
+            mod["manifest"] = None
+        result["output_root"] = None
+        result["candidate_mods"] = None
+        return result
 
-        deployment = result.get("deployment")
-        if deployment:
-            deployment["target_root"] = str(candidate)
-            deployment_path = Path(deployment["deployment_report"])
-            deployment_path.write_text(
-                json.dumps(deployment, ensure_ascii=False, indent=2),
-                encoding="utf-8",
-            )
+    candidate = _new_candidate_path(root)
+    old_candidate = Path(result["candidate_mods"])
+    if candidate.exists() or candidate.is_symlink():
+        raise AutoOptimizeError(f"최적화 결과 폴더가 이미 있습니다: {candidate}")
 
-        (output_root / "CANDIDATE_README.txt").write_text(
-            "XXMI single-mod optimized candidate\n\n"
-            f"Selected mod: {root.name}\n"
-            "Only the selected mod folder was copied. Parent folders, sibling mods, "
-            "and resources outside this folder are not included.\n"
-            "Replace only the selected mod folder at its original location. Keep its "
-            "original parent and sibling folders in place so external relative paths "
-            "can still resolve.\n"
-            "The original source folder was not modified.\n"
-            "Use only with the matching custom XXMI runtime that supports Zstandard.\n",
-            encoding="utf-8",
-        )
+    # The full candidate is already verified. Move only that directory out;
+    # discard temporary overlays, manifests, reports and deployment backups.
+    old_candidate.rename(candidate)
+    shutil.rmtree(temporary_output, ignore_errors=False)
 
-    _write_json(output_root / "batch-report.json", batch)
+    result["output_root"] = str(candidate)
+    result["candidate_mods"] = str(candidate)
+    result["selected_mod_candidate"] = str(candidate)
+
+    batch["output_root"] = str(candidate)
+    batch["install_tree"] = str(candidate)
+    batch["remove_originals_list"] = None
+    batch["removed_originals_list"] = None
+    for mod in batch.get("mods", []):
+        if mod.get("status") == "success":
+            mod["output"] = str(candidate)
+        mod["manifest"] = None
+
+    deployment = result.get("deployment")
+    if deployment:
+        deployment["target_root"] = str(candidate)
+        deployment["batch_root"] = None
+        deployment["backup_directory"] = None
+        deployment["deployment_report"] = None
+
     return result
