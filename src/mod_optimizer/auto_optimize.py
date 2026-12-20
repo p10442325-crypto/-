@@ -240,7 +240,17 @@ def optimize_mods_folder(
                 raise AutoOptimizeError(
                     f"선택한 모드가 Mods 폴더 바깥에 있습니다: {selected_root}"
                 ) from exc
-            if selected_root not in discovered_keys:
+            nested_ini_found = (
+                selected_root == root
+                and any(
+                    path.is_file()
+                    and not path.is_symlink()
+                    and path.suffix.casefold() == ".ini"
+                    and path.name.casefold() not in {"desktop.ini", "thumbs.ini"}
+                    for path in selected_root.rglob("*")
+                )
+            )
+            if selected_root not in discovered_keys and not nested_ini_found:
                 raise AutoOptimizeError(
                     f"선택한 경로를 독립된 모드 폴더로 확인하지 못했습니다: {selected_root}"
                 )
