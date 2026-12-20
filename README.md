@@ -19,7 +19,7 @@ Full Mods mode also includes diagnostic reports and manifests in its wrapper out
 
 - `.zst` resources require the matching custom XXMI runtime. The stock XXMI / 3DMigoto DLL cannot read them.
 - The optimizer does not modify, install, or replace `d3d11.dll`.
-- In full mode, the generated `Mods` directory is a complete replacement tree. In single-mod mode, the generated `<SelectedModName>` directory replaces only that mod folder; keep its original parent and sibling folders in place so external relative paths can still resolve.
+- In full mode, the generated `Mods` directory is a complete replacement tree. In single-mod mode, the generated `<SelectedFolder>_Optimized` directory replaces only the selected mod folder after testing (rename it to the original folder name when swapping it in); keep its original parent and sibling folders in place so external relative paths can still resolve.
 - The content-only restore action restores `.dds.zst`, `.buf.zst`, `.ib.zst`, and `.vb.zst` files referenced by the selected folder's INI files; unrelated or unreferenced `.zst` files are left untouched. It refuses to overwrite an existing raw file. Without the optimizer manifest, original SHA-256 values are unavailable, so successful Zstandard decompression is checked but byte-for-byte identity with the deleted original cannot be independently proven.
 - Test the generated optimized copy in an isolated setup before replacing your active Mods folder.
 - Compression is lossless: every generated Zstandard resource is decompressed and SHA-256 checked against its source.
