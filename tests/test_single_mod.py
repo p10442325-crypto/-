@@ -39,10 +39,10 @@ class SingleModOptimizerTests(unittest.TestCase):
 
             self.assertEqual(result["status"], "candidate_ready")
             output_root = Path(result["output_root"])
-            self.assertEqual(output_root.parent.resolve(), base.resolve())
-
             candidate = Path(result["candidate_mods"])
-            self.assertEqual(candidate.name, "Aino")
+            self.assertEqual(output_root, candidate)
+            self.assertEqual(output_root.parent.resolve(), mod.parent.resolve())
+            self.assertEqual(candidate.name, "Aino_Optimized")
             selected_candidate = candidate
             self.assertEqual(
                 Path(result["selected_mod_candidate"]),
@@ -69,9 +69,47 @@ class SingleModOptimizerTests(unittest.TestCase):
             self.assertEqual(batch["install_tree"], str(candidate))
             self.assertEqual(batch["mods"][0]["output"], str(selected_candidate))
 
-            deployment_report = Path(result["deployment"]["deployment_report"])
-            report_data = json.loads(deployment_report.read_text(encoding="utf-8"))
-            self.assertEqual(report_data["target_root"], str(candidate))
+            self.assertIsNone(result["deployment"]["deployment_report"])
+            self.assertEqual(
+                {item.name for item in mod.parent.iterdir()},
+                {"Aino", "Aino_Optimized"},
+            )
+
+    def test_finds_nested_ini_and_writes_only_clean_candidate_beside_selection(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            selected = base / "Mods" / "NestedMod"
+            config = selected / "Config"
+            config.mkdir(parents=True)
+            payload = b"nested-ini-resource-pattern-0123456789" * 12000
+            (config / "Mod.ini").write_text(
+                "[Resource]\\nfilename = ../Mesh.buf\\n",
+                encoding="utf-8",
+            )
+            (selected / "Mesh.buf").write_bytes(payload)
+            (selected / "readme.txt").write_text("keep this file", encoding="utf-8")
+
+            result = optimize_single_mod_folder(selected, level=5)
+
+            self.assertEqual(result["status"], "candidate_ready")
+            candidate = Path(result["candidate_mods"])
+            self.assertEqual(candidate, Path(result["output_root"]))
+            self.assertEqual(candidate.parent.resolve(), selected.parent.resolve())
+            self.assertEqual(candidate.name, "NestedMod_Optimized")
+            self.assertTrue((candidate / "Config" / "Mod.ini").is_file())
+            self.assertIn(
+                "../Mesh.buf.zst",
+                (candidate / "Config" / "Mod.ini").read_text(encoding="utf-8"),
+            )
+            self.assertTrue((candidate / "Mesh.buf.zst").is_file())
+            self.assertFalse((candidate / "Mesh.buf").exists())
+            self.assertTrue((selected / "Mesh.buf").is_file())
+            self.assertEqual(
+                {item.name for item in selected.parent.iterdir()},
+                {"NestedMod", "NestedMod_Optimized"},
+            )
+            self.assertIsNone(result["deployment"]["deployment_report"])
+            self.assertIsNone(result["batch"]["mods"][0]["manifest"])
 
     def test_single_mod_candidate_matches_existing_full_folder_pipeline(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -219,10 +257,11 @@ class SingleModOptimizerTests(unittest.TestCase):
             result = optimize_single_mod_folder(mod, level=5)
 
             self.assertEqual(result["status"], "no_changes")
-            self.assertEqual(
-                Path(result["output_root"]).parent.resolve(),
-                mod.parent.resolve(),
-            )
+            self.assertIsNone(result["output_root"])
+            self.assertFalse(any(
+                item.name.startswith("XXMI_Optimized_")
+                for item in mod.parent.iterdir()
+            ))
             self.assertEqual(result["batch"]["selection_mode"], "single_mod")
             self.assertEqual(result["batch"]["selected_mod"], "EmptyMod")
             self.assertIsNone(result["candidate_mods"])
