@@ -374,7 +374,8 @@ class ModOptimizerApp:
         assert result is not None
         batch = result["batch"]
         summary = batch["summary"]
-        output_root = Path(result["output_root"])
+        output_root_value = result.get("output_root")
+        output_root = Path(output_root_value) if output_root_value else None
 
         if result["status"] == "candidate_ready":
             candidate = Path(result["candidate_mods"])
@@ -393,26 +394,38 @@ class ModOptimizerApp:
             self.open_button.configure(state="normal")
             return
 
-        self._output_path = output_root
-        self.open_button.configure(state="normal")
+        self._output_path = output_root if output_root and output_root.is_dir() else None
+        self.open_button.configure(
+            state="normal" if self._output_path is not None else "disabled"
+        )
 
         if result["status"] == "incomplete":
             failed = summary.get("mods_failed", 0)
             cancelled = summary.get("mods_cancelled", 0)
             self.status_var.set("작업이 완료되지 않았습니다.")
             self.detail_var.set(f"실패 {failed}개 · 중지 {cancelled}개")
-            self.output_var.set("진단 보고서는 결과 폴더에 저장했습니다.")
-            messagebox.showwarning(
-                "최적화 중단",
-                "모든 모드를 처리하지 못해 최적화 복사본을 만들지 않았습니다.\n"
-                "원본 폴더는 변경하지 않았습니다.\n\n"
-                f"진단 보고서: {output_root / 'batch-report.json'}",
+            self.output_var.set(
+                "완성된 결과물이 없습니다. 원본은 그대로 유지했습니다."
+                if self._single_mode
+                else "진단 보고서는 결과 폴더에 저장했습니다."
             )
+            warning = (
+                "모든 파일을 처리하지 못해 결과물을 만들지 않았습니다.\n"
+                "원본 폴더는 변경하지 않았습니다."
+            )
+            if not self._single_mode and output_root is not None:
+                warning += f"\n\n진단 보고서: {output_root / 'batch-report.json'}"
+            messagebox.showwarning("최적화 중단", warning)
             return
 
         self.status_var.set("압축할 변경 리소스가 없습니다.")
         self.detail_var.set("원본은 그대로 보존했습니다.")
-        self.output_var.set("검사 결과는 결과 폴더에 저장했습니다.")
+        if self._single_mode:
+            self._output_path = None
+            self.open_button.configure(state="disabled")
+            self.output_var.set("변경할 파일이 없어 별도 결과물을 만들지 않았습니다.")
+        else:
+            self.output_var.set("검사 결과는 결과 폴더에 저장했습니다.")
 
     def _open_output(self) -> None:
         if self._output_path is None or not self._output_path.is_dir():
