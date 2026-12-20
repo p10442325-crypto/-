@@ -170,6 +170,19 @@ def restore_optimized_output(
 ) -> dict:
     """Create a separate original-format copy from an optimizer-generated candidate."""
     selected = Path(optimized_path).expanduser()
+    if (
+        selected.is_dir()
+        and not (selected / "batch-report.json").is_file()
+        and not (selected.parent / "batch-report.json").is_file()
+    ):
+        # Single-mod output is intentionally a clean folder with no wrapper
+        # metadata. Fall back to the safe content-only restore path.
+        return restore_mod_folder_contents(
+            selected,
+            progress_callback=progress_callback,
+            zstandard_module=zstandard_module,
+        )
+
     output_root, candidate_root = _locate_output_root(selected)
     batch = _load_json(output_root / "batch-report.json", "배치 보고서")
 
