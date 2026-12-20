@@ -53,7 +53,11 @@ def discover_mod_roots(parent: Path | str, *, max_depth: int = 32) -> list[Path]
         depth = len(current.relative_to(base).parts)
         dirnames[:] = sorted(
             name for name in dirnames
-            if depth < max_depth and not (current / name).is_symlink()
+            if (
+                depth < max_depth
+                and not (current / name).is_symlink()
+                and not re.search(r"_optimized(?:_\\d+)?$", name.casefold())
+            )
         )
         if depth and _contains_ini(current):
             candidates.append(current.resolve(strict=True))
