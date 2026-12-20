@@ -95,6 +95,52 @@ class RuntimePackageTests(unittest.TestCase):
             self.assertEqual(result["output_bytes"], sum((output / path).stat().st_size for path in expected))
             self.assertEqual((source / "Unused.dds").read_bytes(), unused)
 
+    def test_nested_ini_root_relative_reference_always_emits_dds_zst(self):
+        import random
+
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            source = base / "sample_mod"
+            textures = source / "Textures"
+            options = source / "Options"
+            textures.mkdir(parents=True)
+            options.mkdir(parents=True)
+
+            # High-entropy DDS-like data intentionally does not shrink with Zstandard.
+            dds_payload = random.Random(12345).randbytes(1024 * 1024)
+            dds_path = textures / "Albedo.DDS"
+            dds_path.write_bytes(dds_payload)
+            ini_path = options / "Mod.ini"
+            ini_path.write_text(
+                "[Texture]\\nfilename = Textures/Albedo.DDS\\n",
+                encoding="utf-8",
+            )
+
+            report = analyze_directory(source)
+            records = {item.path: item for item in report.files}
+            self.assertEqual(
+                records["Textures/Albedo.DDS"].reference_status,
+                "referenced",
+            )
+
+            output = base / "overlay"
+            result = create_runtime_candidate(report, output, level=5)
+            compressed = output / "Textures" / "Albedo.DDS.zst"
+            self.assertTrue(compressed.is_file())
+            self.assertGreater(compressed.stat().st_size, len(dds_payload))
+            self.assertIn(
+                "filename = Textures/Albedo.DDS.zst",
+                (output / "Options" / "Mod.ini").read_text(encoding="utf-8"),
+            )
+            self.assertEqual(
+                zstandard.ZstdDecompressor().decompress(compressed.read_bytes()),
+                dds_payload,
+            )
+            self.assertIn(
+                "Textures/Albedo.DDS",
+                result["manifest"]["source_files_to_remove"],
+            )
+
     def test_restore_and_hash_keeps_file_handle_ownership_with_caller(self):
         with tempfile.TemporaryDirectory() as temp:
             compressed_path = Path(temp) / "resource.buf.zst"
