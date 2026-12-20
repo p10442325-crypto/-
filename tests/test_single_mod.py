@@ -83,7 +83,7 @@ class SingleModOptimizerTests(unittest.TestCase):
             config.mkdir(parents=True)
             payload = b"nested-ini-resource-pattern-0123456789" * 12000
             (config / "Mod.ini").write_text(
-                "[Resource]\\nfilename = ../Mesh.buf\\n",
+                "[Resource]\nfilename = ../Mesh.buf\n",
                 encoding="utf-8",
             )
             (selected / "Mesh.buf").write_bytes(payload)
