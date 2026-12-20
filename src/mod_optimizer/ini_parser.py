@@ -89,20 +89,21 @@ def resolve_ini_filename(ini_path: Path, value: str, root: Path) -> Path | None:
     if raw.startswith("/") or raw.startswith("\\"):
         return None
 
-    candidate = _case_insensitive_join(ini_path.parent, raw)
-    if candidate is None:
-        return None
-
-    try:
-        resolved = candidate.resolve(strict=False)
-        resolved_root = root.resolve(strict=True)
-        if not _inside_root(resolved, resolved_root):
-            return None
-        if not resolved.is_file():
-            return None
-        return resolved
-    except (OSError, RuntimeError):
-        return None
+    resolved_root = root.resolve(strict=True)
+    # Most nested mod INIs use paths relative to the mod root; some option INIs
+    # instead use paths relative to their own directory. Try the INI directory
+    # first, then the selected mod root, while enforcing the same root boundary.
+    for base in (ini_path.parent, resolved_root):
+        candidate = _case_insensitive_join(base, raw)
+        if candidate is None:
+            continue
+        try:
+            resolved = candidate.resolve(strict=False)
+            if _inside_root(resolved, resolved_root) and resolved.is_file():
+                return resolved
+        except (OSError, RuntimeError):
+            continue
+    return None
 
 
 def rewrite_ini_file_for_zstd(
