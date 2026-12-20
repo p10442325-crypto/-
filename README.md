@@ -7,13 +7,13 @@ Windows tool for losslessly compressing statically referenced DDS / BUF / IB / V
 1. Run `XXMIModOptimizer.exe`.
 2. Choose one of the two modes:
    - **전체 Mods 폴더 선택**: select the game's `Mods` folder to process every detected mod.
-   - **단일 모드 폴더 선택**: select one mod folder that directly contains its mod INI file.
-3. The app creates a separate optimized copy. Full mode processes every detected mod. Single-mod mode copies and optimizes only the selected mod folder; parent folders and sibling mods are not copied. Its output is saved beside the enclosing `Mods` folder as `XXMI_Optimized_YYYYMMDD_HHMMSS/<SelectedModName>`. Replace only that selected folder at its original location.
+   - **단일 모드 폴더 선택**: select one mod folder. Its mod INI may be directly inside it or at any depth in a subfolder. INI references are resolved relative to each INI file.
+3. The app creates a separate optimized copy. Full mode processes every detected mod. Single-mod mode copies and optimizes only the selected folder, including nested INIs and assets; parent folders and sibling mods are not copied. Its clean output is created beside the selected folder as `<SelectedFolder>_Optimized` (or a numbered suffix if that name already exists). The output contains only the ready-to-use mod folder contents, with no report, manifest, or wrapper directory. Replace only that output folder at the selected folder's original location.
 4. To undo an optimized candidate, choose **압축 버전 복원** and select the actual optimized `Mods` folder or single-mod folder. The wrapper `XXMI_Optimized_...` folder, `batch-report.json`, and `manifests` directory are not required. The app creates a separate `XXMI_Restored_...` copy, decompresses `.dds.zst`, `.buf.zst`, `.ib.zst`, and `.vb.zst` files, and restores matching INI references. The selected folder remains unchanged.
 
 The app keeps the original folder structure, other assets, and empty directories. It adds compressed `.zst` resources and updates only the copied INI files that refer to them. After the compressed file and INI rewrite are verified, the corresponding raw DDS / BUF / IB / VB file is removed from the **optimized copy**. The selected source folder is never modified.
 
-The output folder also contains diagnostic reports and manifests. Unreferenced resources and files that did not become smaller remain unchanged.
+Full Mods mode also includes diagnostic reports and manifests in its wrapper output. Single-mod mode omits those sidecar files and leaves only the finished optimized folder. Unreferenced resources and files that did not become smaller remain unchanged.
 
 ## Important
 
