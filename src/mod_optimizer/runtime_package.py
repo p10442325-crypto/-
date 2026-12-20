@@ -272,7 +272,10 @@ def create_runtime_candidate(
                         raise RuntimePackageError(f"무손실 복원 검증에 실패했습니다: {relative}")
 
                     compressed_size = compressed_path.stat().st_size
-                    if compressed_size < record.size_bytes:
+                    # DDS payloads are often block-compressed already. Still emit
+                    # .dds.zst for referenced DDS files so the runtime/INI format is
+                    # consistent even when Zstandard adds a small amount of overhead.
+                    if compressed_size < record.size_bytes or record.extension == ".dds":
                         stored_path = compressed_relative.as_posix()
                         codec = "zstd"
                         compressed_paths.add(relative)
