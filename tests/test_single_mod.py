@@ -238,7 +238,7 @@ class SingleModOptimizerTests(unittest.TestCase):
             self.assertTrue((candidate / "Own.buf.zst").is_file())
             self.assertFalse((candidate / "Shared").exists())
 
-    def test_rejects_folder_without_a_root_level_mod_ini(self) -> None:
+    def test_rejects_folder_without_any_nested_mod_ini(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp) / "NotAMod"
             folder.mkdir()
